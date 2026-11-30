@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<meta name="referrer" content="no-referrer">
+<title>My Day</title>
+<style>
+  :root { --red: #E61D2B; --ink: #111827; --muted: #6b7280; --line: #e5e7eb; --bg: #f6f7f9; --green: #15803d; --amber: #b45309; --card: #fff; }
+  @media (prefers-color-scheme: dark) { :root { --ink: #f3f4f6; --muted: #9ca3af; --line: #2a2f37; --bg: #0f1115; --card: #171a20; } }
+  * { box-sizing: border-box; }
+  body { margin: 0; font: 15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; background: var(--bg); color: var(--ink); }
+  header { background: var(--red); color: #fff; padding: 16px 16px 14px; padding-top: max(16px, env(safe-area-inset-top)); }
+  header h1 { margin: 0; font-size: 21px; }
+  header p { margin: 3px 0 0; font-size: 13px; opacity: .92; }
+  main { padding: 12px 16px 40px; max-width: 560px; margin: 0 auto; }
+  .sum { display: flex; gap: 8px; margin: 4px 0 12px; }
+  .sum div { flex: 1; background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }
+  .sum b { display: block; font-size: 18px; }
+  .sum span { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .4px; }
+  ol { list-style: none; margin: 0; padding: 0; }
+  li { display: grid; grid-template-columns: 76px 1fr; gap: 10px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 12px; margin-bottom: 8px; }
+  li .t { font-weight: 800; font-size: 15px; }
+  li .tag { display: inline-block; font-size: 10px; font-weight: 800; letter-spacing: .4px; padding: 2px 7px; border-radius: 4px; color: #fff; background: var(--red); margin-bottom: 3px; }
+  li .tag.home { background: var(--green); } li .tag.dh { background: #6b7280; } li .tag.manual { background: #7c3aed; } li .tag.adhoc { background: #2563eb; }
+  li .what { font-weight: 700; }
+  li .sub { font-size: 13px; color: var(--muted); }
+  li .sub b { color: var(--ink); }
+  li .late { color: #dc2626; font-weight: 700; }
+  li a { color: inherit; }
+  .meta { font-size: 12px; color: var(--muted); text-align: center; margin-top: 14px; }
+  button { font: inherit; font-weight: 700; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 8px 14px; }
+  .msg { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; text-align: center; margin-top: 20px; }
+</style>
+</head>
+<body>
+<header><h1 id="who">My day</h1><p id="sub">Loading…</p></header>
+<main id="main"><div class="msg">Loading your day…</div></main>
+<script>
+// Read-only driver day sheet. The link's token is the only key: the database returns this one
+// driver's loads for this one day and nothing else. No login, nothing stored on the phone.
+const SUPABASE_URL = 'https://ryqsxtnjdrltuocqszge.supabase.co';
+const SUPABASE_ANON_KEY = 'sb_publishable_inW_Tg6O_bKA3u0d2hc6dQ_CtRQKWn0';
+const token = new URLSearchParams(location.search).get('t') || '';
+const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+const toMin = hhmm => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
+const isoMin = iso => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
+const fmt = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return `${(h % 12) || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
+const fmtHHMM = s => fmt(toMin(s));
+async function load() {
+  if (!/^[a-f0-9]{32,}$/i.test(token)) return show('This link is incomplete. Ask your dispatcher to send it again.');
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_driver_sheet`, {
+      method: 'POST', cache: 'no-store',
+      headers: { apikey: SUPABASE_ANON_KEY, Authorization: `Bearer ${SUPABASE_ANON_KEY}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ p_token: token }),
+    });
+    const j = await r.json().catch(() => null);
+    if (!r.ok) return show((j && (j.message || j.hint)) || 'This link has expired or isn\'t valid. Ask your dispatcher for a new one.');
+    render(j);
+  } catch (e) { show('Can\'t reach the server. Check your signal and tap Refresh.'); }
+}
+function show(text) {
+  document.getElementById('main').innerHTML = `<div class="msg">${esc(text)}<div style="margin-top:12px;"><button onclick="load()">Refresh</button></div></div>`;
+  if (document.getElementById('sub').textContent === 'Loading…') document.getElementById('sub').textContent = '';
+}
+function render(j) {
+  const date = new Date(j.date + 'T12:00:00');
+  document.getElementById('who').textContent = j.driver;
+  document.getElementById('sub').textContent = `${j.crossdock} · ${date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`;
+  document.title = `${j.driver} · ${date.toLocaleDateString([], { month: 'short', day: 'numeric' })}`;
+  const dests = Object.fromEntries((j.destinations || []).map(d => [d.code, d]));
+  const wins = (j.settings && j.settings.receiverWindows) || {};
+  const avg = Number(j.settings && j.settings.avgSpeed) || 50;
+  const info = j.driverInfo || {};
+  // Same order and timing rules as the planner's screen: runs chained from the arrival time,
+  // a stamped out-time anchors that run, the run home goes last.
+  const loads = (j.loads || []).slice();
+  const manualSeq = loads.some(a => a.manualSeq);
+  loads.sort((a, b) => manualSeq ? ((a.driverLoadNum || 0) - (b.driverLoadNum || 0)) || (toMin(a.dispatchTime) - toMin(b.dispatchTime))
+                                 : (a.homeReturn !== b.homeReturn ? (a.homeReturn ? 1 : -1) : (toMin(a.dispatchTime) - toMin(b.dispatchTime)) || ((a.driverLoadNum || 0) - (b.driverLoadNum || 0))));
+  let ret = info.arrivalTime ? toMin(info.arrivalTime) : null;
+  const items = [];
+  loads.forEach(a => {
+    const out = a.actualOutTime ? isoMin(a.actualOutTime) : null;
+    const start = out != null ? out : (ret != null ? Math.max(toMin(a.dispatchTime), ret) : toMin(a.dispatchTime));
+    const hrs = Number(a.hrs) || 0, eta = start + Math.round(hrs / 2 * 60);
+    ret = start + Math.round(hrs * 60);
+    const w = wins[a.dest], late = !!(w && w.close && eta > toMin(w.close));
+    items.push({ start, kind: a.homeReturn ? 'home' : 'run', a, eta, back: ret, w, late, out });
+  });
+  (j.manual || []).forEach(b => { const start = b.actualOutTime ? isoMin(b.actualOutTime) : toMin(b.dispatchTime); items.push({ start, kind: 'manual', b, eta: start + Math.round((Number(b.hrs) || 0) / 2 * 60) }); });
+  (j.adhoc || []).forEach(m => { const start = m.seqMins != null ? Number(m.seqMins) : (m.actualOutTime ? isoMin(m.actualOutTime) : toMin(m.dispatchTime)); items.push({ start, kind: 'adhoc', m, end: start + Math.round((Number(m.hrs) || 0) * 60) }); });
+  items.sort((x, y) => (x.kind === 'home') - (y.kind === 'home') || x.start - y.start);
+  // Leave home: deadhead before arriving at the crossdock (domicile drivers).
+  // Same as the app: drive-in time at the driver's home lane speed (falls back to the crossdock average).
+  const laneSpeed = code => { const d = code && dests[code]; const own = d && parseFloat(d.avgSpeed); return (own > 0 ? own : 0) || avg || 45; };
+  const dhMin = info.deadheadMiles ? Math.round(Number(info.deadheadMiles) / laneSpeed(info.domicileDest) * 60) : 0;
+  const firstAt = info.arrivalTime ? toMin(info.arrivalTime) : (items[0] ? items[0].start : null);
+  const rows = [];
+  if (dhMin && firstAt != null && items.length) rows.push(`<li><div class="t">${fmt(firstAt - dhMin)}</div><div><span class="tag dh">LEAVE HOME</span><div class="what">Head to the ${esc(j.crossdock)}</div><div class="sub">Be there by <b>${fmt(firstAt)}</b></div></div></li>`);
+  else if (firstAt != null && items.length) rows.push(`<li><div class="t">${fmt(firstAt)}</div><div><span class="tag dh">START</span><div class="what">At the ${esc(j.crossdock)}</div></div></li>`);
+  let n = 0;
+  const place = code => { const d = dests[code] || {}; const nm = esc(d.name || code); return d.address ? `<a href="https://maps.google.com/?q=${encodeURIComponent(d.address)}" target="_blank" rel="noopener">${nm}</a>` : nm; };
+  const refs = x => [x.trailerNum ? `Trailer <b>${esc(x.trailerNum)}</b>` : '', x.routeNum ? `Route <b>${esc(x.routeNum)}</b>` : ''].filter(Boolean).join(' · ');
+  items.forEach(x => {
+    if (x.kind === 'run' || x.kind === 'home') {
+      n++; const a = x.a, w = x.w;
+      const win = w && w.close ? ` · window ${fmtHHMM(w.open || '00:00')}–${fmtHHMM(w.close)}` : '';
+      const tag = x.kind === 'home' ? `<span class="tag home">RUN ${n} · HOME</span>` : `<span class="tag">RUN ${n}</span>`;
+      const r = refs(a);
+      rows.push(`<li><div class="t">${fmt(x.start)}</div><div>${tag}<div class="what">${esc(a.phase || a.dest)}${a.loadNum != null ? ` · load #${esc(a.loadNum)}` : ''}</div>
+        <div class="sub">To ${place(a.dest)} · arrive <b>~${fmt(x.eta)}</b><span class="${x.late ? 'late' : ''}">${win}${x.late ? ' · running late' : ''}</span></div>
+        ${x.kind === 'home' ? '<div class="sub">Then home for the day</div>' : `<div class="sub">Back at the crossdock ~${fmt(x.back)}</div>`}
+        ${r ? `<div class="sub">${r}</div>` : ''}${x.out != null ? `<div class="sub">✓ Out at ${fmt(x.out)}</div>` : ''}</div></li>`);
+    } else if (x.kind === 'manual') {
+      const b = x.b, r = refs(b);
+      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag manual">LOAD</span><div class="what">${esc(b.phase || b.dest)}</div><div class="sub">To ${place(b.dest)} · arrive <b>~${fmt(x.eta)}</b></div>${r ? `<div class="sub">${r}</div>` : ''}</div></li>`);
+    } else {
+      const m = x.m;
+      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag adhoc">MOVE</span><div class="what">${esc(m.destName || 'Trailer move')}</div>${m.notes ? `<div class="sub">${esc(m.notes)}</div>` : ''}<div class="sub">Done ~${fmt(x.end)}</div></div></li>`);
+    }
+  });
+  const drive = (j.loads || []).reduce((t, a) => t + (a.homeReturn ? (Number(a.hrs) || 0) / 2 : (Number(a.hrs) || 0)), 0)
+              + (j.manual || []).reduce((t, b) => t + (Number(b.hrs) || 0), 0) + (j.adhoc || []).reduce((t, m) => t + (Number(m.hrs) || 0), 0)
+              + (dhMin ? dhMin / 60 * ((j.loads || []).some(a => a.homeReturn) ? 1 : 2) : 0);
+  const loadsN = (j.loads || []).length + (j.manual || []).length;
+  document.getElementById('main').innerHTML = !items.length
+    ? `<div class="msg">No loads for you yet today. Check back later, or ask your dispatcher.<div style="margin-top:12px;"><button onclick="load()">Refresh</button></div></div>`
+    : `<div class="sum"><div><b>${loadsN}</b><span>Loads</span></div><div><b>${drive.toFixed(1)}h</b><span>Driving</span></div><div><b>${items.length ? fmt(Math.max(...items.map(x => x.kind === 'home' ? x.eta : (x.back || x.end || x.eta)))) : '—'}</b><span>Done ~</span></div></div>
+       <ol>${rows.join('')}</ol>
+       <div class="meta">Times are estimates and update when your dispatcher changes the plan.<br>Updated ${j.updated_at ? new Date(j.updated_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'} · <button onclick="load()">Refresh</button></div>`;
+}
+load();
+setInterval(() => { if (document.visibilityState === 'visible') load(); }, 5 * 60 * 1000);
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') load(); });
+</script>
+</body>
+</html>
