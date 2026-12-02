@@ -31,6 +31,16 @@
   li a { color: inherit; }
   .meta { font-size: 12px; color: var(--muted); text-align: center; margin-top: 14px; }
   button { font: inherit; font-weight: 700; border: 1px solid var(--line); background: var(--card); color: var(--ink); border-radius: 8px; padding: 8px 14px; }
+  /* Trailer: the one thing the driver must not miss — big black/yellow tag at the top of each run */
+  .trl { display: flex; align-items: stretch; margin: 2px 0 8px; border: 2px solid #111827; border-radius: 8px; overflow: hidden; width: fit-content; max-width: 100%; }
+  .trl .k { background: #111827; color: #FFD100; font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; padding: 6px 9px; display: flex; align-items: center; }
+  .trl .v { background: #FFD100; color: #111827; font-size: 24px; font-weight: 900; letter-spacing: 1px; padding: 2px 12px; font-variant-numeric: tabular-nums; }
+  .trl-none { display: inline-block; margin: 2px 0 8px; font-size: 12px; font-weight: 700; color: var(--muted); border: 1.5px dashed var(--line); border-radius: 8px; padding: 6px 10px; }
+  .route { display: inline-block; font-size: 12px; font-weight: 800; border: 1px solid var(--line); border-radius: 6px; padding: 2px 8px; margin-left: 6px; vertical-align: middle; }
+  .trls { background: #FFD100; color: #111827; border: 2px solid #111827; border-radius: 12px; padding: 10px 12px; margin: 0 0 12px; }
+  .trls .h { font-size: 11px; font-weight: 800; letter-spacing: .6px; text-transform: uppercase; margin-bottom: 4px; }
+  .trls .r { display: flex; gap: 10px; align-items: baseline; font-size: 14px; font-weight: 700; padding: 2px 0; }
+  .trls .r b { font-size: 20px; font-weight: 900; min-width: 64px; letter-spacing: .6px; }
   .msg { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 18px; text-align: center; margin-top: 20px; }
 </style>
 </head>
@@ -128,33 +138,43 @@ function render(j) {
   else if (firstAt != null && items.length) rows.push(`<li><div class="t">${fmt(firstAt)}</div><div><span class="tag dh">START</span><div class="what">At the ${esc(j.crossdock)}</div></div></li>`);
   let n = 0;
   const place = code => { const d = dests[code] || {}; const nm = esc(d.name || code); return d.address ? `<a href="https://maps.google.com/?q=${encodeURIComponent(d.address)}" target="_blank" rel="noopener">${nm}</a>` : nm; };
-  const refs = x => [x.trailerNum ? `Trailer <b>${esc(x.trailerNum)}</b>` : '', x.routeNum ? `Route <b>${esc(x.routeNum)}</b>` : ''].filter(Boolean).join(' · ');
+  // Trailer tag: big when set; a quiet "not set yet" when it isn't, so the driver knows to ask
+  const refs = x => {
+    const t = String(x.trailerNum || '').trim(), r = String(x.routeNum || '').trim();
+    const route = r ? `<span class="route">Route ${esc(r)}</span>` : '';
+    return t ? `<div class="trl"><span class="k">🚛 Trailer</span><span class="v">${esc(t)}</span></div>${route ? `<div>${route}</div>` : ''}`
+             : `<div class="trl-none">🚛 Trailer # not set yet</div>${route}`;
+  };
   items.forEach(x => {
     if (x.kind === 'run' || x.kind === 'home') {
       n++; const a = x.a, w = x.w;
       const win = w && w.close ? ` · window ${fmtHHMM(w.open || '00:00')}–${fmtHHMM(w.close)}` : '';
       const tag = x.kind === 'home' ? `<span class="tag home">RUN ${n} · HOME</span>` : `<span class="tag">RUN ${n}</span>`;
       const r = refs(a);
-      rows.push(`<li><div class="t">${fmt(x.start)}</div><div>${tag}<div class="what">${esc(a.phase || a.dest)}${a.loadNum != null ? ` · load #${esc(a.loadNum)}` : ''}</div>
+      rows.push(`<li><div class="t">${fmt(x.start)}</div><div>${tag}${r}<div class="what">${esc(a.phase || a.dest)}${a.loadNum != null ? ` · load #${esc(a.loadNum)}` : ''}</div>
         <div class="sub">To ${place(a.dest)} · arrive <b>~${fmt(x.eta)}</b><span class="${x.late ? 'late' : ''}">${win}${x.late ? ' · running late' : ''}</span></div>
         ${x.kind === 'home' ? '<div class="sub">Then home for the day</div>' : `<div class="sub">Back at the crossdock ~${fmt(x.back)}</div>`}
-        ${r ? `<div class="sub">${r}</div>` : ''}${x.out != null ? `<div class="sub">✓ Out at ${fmt(x.out)}</div>` : ''}</div></li>`);
+        ${x.out != null ? `<div class="sub">✓ Out at ${fmt(x.out)}</div>` : ''}</div></li>`);
     } else if (x.kind === 'manual') {
       const b = x.b, r = refs(b);
-      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag manual">LOAD</span><div class="what">${esc(b.phase || b.dest)}</div><div class="sub">To ${place(b.dest)} · arrive <b>~${fmt(x.eta)}</b></div>${r ? `<div class="sub">${r}</div>` : ''}</div></li>`);
+      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag manual">LOAD</span>${r}<div class="what">${esc(b.phase || b.dest)}</div><div class="sub">To ${place(b.dest)} · arrive <b>~${fmt(x.eta)}</b></div></div></li>`);
     } else {
       const m = x.m, r = refs(m);
-      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag adhoc">MOVE</span><div class="what">${esc(m.destName || 'Trailer move')}</div>${m.notes ? `<div class="sub">${esc(m.notes)}</div>` : ''}<div class="sub">Done ~${fmt(x.end)}</div>${r ? `<div class="sub">${r}</div>` : ''}</div></li>`);
+      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag adhoc">MOVE</span>${(m.trailerNum || m.routeNum) ? r : ''}<div class="what">${esc(m.destName || 'Trailer move')}</div>${m.notes ? `<div class="sub">${esc(m.notes)}</div>` : ''}<div class="sub">Done ~${fmt(x.end)}</div></div></li>`);
     }
   });
   const drive = (j.loads || []).reduce((t, a) => t + (a.homeReturn ? (Number(a.hrs) || 0) / 2 : (Number(a.hrs) || 0)), 0)
               + (j.manual || []).reduce((t, b) => t + (Number(b.hrs) || 0), 0) + (j.adhoc || []).reduce((t, m) => t + (Number(m.hrs) || 0), 0)
               + (dhMin ? dhMin / 60 * ((j.loads || []).some(a => a.homeReturn) ? 1 : 2) : 0);
   const loadsN = (j.loads || []).length + (j.manual || []).length;
+  // "Your trailers today" — every trailer the driver needs, in the order they'll take them
+  const trlList = items.map(x => ({ t: String((x.a || x.b || x.m || {}).trailerNum || '').trim(), x })).filter(o => o.t)
+    .map(o => `<div class="r"><b>${esc(o.t)}</b><span>${fmt(o.x.start)} · ${esc(o.x.a ? (dests[o.x.a.dest] || {}).name || o.x.a.dest : o.x.b ? (dests[o.x.b.dest] || {}).name || o.x.b.dest : (o.x.m.destName || 'Move'))}</span></div>`);
+  const trlBox = trlList.length ? `<div class="trls"><div class="h">🚛 Your trailers today</div>${trlList.join('')}</div>` : '';
   document.getElementById('main').innerHTML = !items.length
     ? `<div class="msg">No loads for you yet today. Check back later, or ask your dispatcher.<div style="margin-top:12px;"><button onclick="load()">Refresh</button></div></div>`
     : `<div class="sum"><div><b>${loadsN}</b><span>Loads</span></div><div><b>${drive.toFixed(1)}h</b><span>Driving</span></div><div><b>${items.length ? fmt(Math.max(...items.map(x => x.kind === 'home' ? x.eta : (x.back || x.end || x.eta)))) : '—'}</b><span>Done ~</span></div></div>
-       <ol>${rows.join('')}</ol>
+       ${trlBox}<ol>${rows.join('')}</ol>
        <div class="meta">Times are estimates and update when your dispatcher changes the plan.<br>Updated ${j.updated_at ? new Date(j.updated_at).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'} · <button onclick="load()">Refresh</button></div>`;
 }
 load();
