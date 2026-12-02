@@ -1013,6 +1013,8 @@ th.sortable:hover { background: var(--gray-100); }
   .trl-chip.empty { border:1.5px solid #000; background:none; } .trl-chip.empty .trl-k { color:#000; }
   .trl-chip.empty .trl-v { color:transparent; min-width:70px; border-bottom:1px solid #000; margin:3px 6px; padding:0; }   /* blank to write in */
 }
+.bucket-chip-ro { cursor: default !important; }
+.bucket-chip-ro:hover { transform: none !important; box-shadow: none !important; }
 </style>
 </head>
 <body>
@@ -9164,7 +9166,7 @@ function renderLoadBucket() {
     const optiCount = state.lastResult.assignments.length;
     const hasNew = newItems.length > 0;
     if (titleEl) titleEl.textContent = hasNew
-      ? `📦 ${newItems.length} new load${newItems.length !== 1 ? 's' : ''} added after generate — assign manually or Re-run Generate`
+      ? `📦 ${newItems.length} new load${newItems.length !== 1 ? 's' : ''} added after Generate — ${MANUAL_BUCKET_ASSIGN ? 'assign manually or Re-run Generate' : 'click Re-run to plan ' + (newItems.length !== 1 ? 'them' : 'it')}`
       : '📦 Manual Assignments — Click ✕ to un-assign (will clear result)';
     panel.classList.toggle('has-items', validBkt.length > 0 || hasNew);
     countEl.textContent = `${validBkt.length} manual · ${optiCount} optimizer${hasNew ? ` · ${newItems.length} new` : ''}`;
@@ -9200,11 +9202,12 @@ function renderLoadBucket() {
       const tagCls  = DEST_TAGS[item.dest] || '';
       const sub     = item.phase.match(/\(([^)]+)\)/)?.[1] || item.phase;
       const payload = JSON.stringify({ type:'bucket', phaseIdx:item.phaseIdx, dest:item.dest, phase:item.phase, hrs:item.hrs, dispatchTime:item.dispatchTime });
-      return `<div class="bucket-chip" style="border-color:var(--amber);" draggable="true"
+      return MANUAL_BUCKET_ASSIGN ? `<div class="bucket-chip" style="border-color:var(--amber);" draggable="true"
         onclick="openNewLoadPickModal('${encodeURIComponent(payload)}')"
         ondragstart="handleBucketDragStart(event,'${encodeURIComponent(payload)}')"
         ondragend="this.classList.remove('dragging')"
-        title="${item.phase} — ${item.hrs.toFixed(2)}h · ${item.dispatchTime} dispatch&#10;New load · Click to assign · Drag to driver card · Or Re-run Generate">
+        title="${item.phase} — ${item.hrs.toFixed(2)}h · ${item.dispatchTime} dispatch&#10;New load · Click to assign · Drag to driver card · Or Re-run Generate">` : `<div class="bucket-chip bucket-chip-ro" style="border-color:var(--amber);"
+        title="${item.phase} — ${item.hrs.toFixed(2)}h · ${item.dispatchTime} dispatch&#10;New load · Re-run to plan it">
         <span class="tag ${tagCls}" style="font-size:8px;">${item.dest}</span>
         <span>${sub}</span>
         <span class="chip-hrs">${item.hrs.toFixed(1)}h</span>
@@ -9217,7 +9220,7 @@ function renderLoadBucket() {
 
   // PRE-GENERATE: show unassigned chips that can be dragged to drivers
   if (rerunBtn) rerunBtn.style.display = 'none';
-  if (titleEl) titleEl.textContent = '📦 Load Bucket — Drag loads onto a driver card to manually assign';
+  if (titleEl) titleEl.textContent = MANUAL_BUCKET_ASSIGN ? '📦 Load Bucket — Drag loads onto a driver card to manually assign' : '📦 Loads to plan — click Generate to assign drivers';
   const items = getBucketItems();
   const manualCount = (state.bucketAsgn || []).length;
   panel.classList.toggle('has-items', items.length > 0);
@@ -9231,11 +9234,12 @@ function renderLoadBucket() {
     const tagCls  = DEST_TAGS[item.dest] || '';
     const sub     = item.phase.match(/\(([^)]+)\)/)?.[1] || item.phase;
     const payload = JSON.stringify({ type:'bucket', phaseIdx:item.phaseIdx, dest:item.dest, phase:item.phase, hrs:item.hrs, dispatchTime:item.dispatchTime });
-    return `<div class="bucket-chip" draggable="true"
+    return MANUAL_BUCKET_ASSIGN ? `<div class="bucket-chip" draggable="true"
       onclick="openBucketPickModal('${encodeURIComponent(payload)}')"
       ondragstart="handleBucketDragStart(event,'${encodeURIComponent(payload)}')"
       ondragend="this.classList.remove('dragging')"
-      title="${item.phase} — ${item.hrs.toFixed(2)}h · ${item.dispatchTime} dispatch&#10;Drag to assign · Click to pick a driver">
+      title="${item.phase} — ${item.hrs.toFixed(2)}h · ${item.dispatchTime} dispatch&#10;Drag to assign · Click to pick a driver">` : `<div class="bucket-chip bucket-chip-ro"
+      title="${item.phase} — ${item.hrs.toFixed(2)}h · ${item.dispatchTime} dispatch">
       <span class="tag ${tagCls}" style="font-size:8px;">${item.dest}</span>
       <span>${sub}</span>
       <span class="chip-hrs">${item.hrs.toFixed(1)}h</span>
@@ -9249,7 +9253,9 @@ function handleBucketDragStart(e, encodedPayload) {
   e.dataTransfer.setData('text/plain', decodeURIComponent(encodedPayload));
 }
 
+const MANUAL_BUCKET_ASSIGN = false;   // Load Bucket is read-only; Generate / Re-run assigns everything
 function dropBucketToDriver(load, driverName) {
+  if (!MANUAL_BUCKET_ASSIGN) return;
   const driver = state.drivers.find(d => d.name === driverName);
   if (!driver) return;
   // Warn if driver is marked whatIf-inactive — their bucket assignment won't be included in the next generate run
@@ -9651,7 +9657,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T13:49:10Z';
+const APP_VERSION = '2026-12-02T13:55:21Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
