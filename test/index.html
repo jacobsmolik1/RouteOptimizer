@@ -983,14 +983,36 @@ th.sortable:hover { background: var(--gray-100); }
 }
 .hdr-tz { display:block; margin-top:2px; font-size:9.5px; font-weight:700; letter-spacing:.3px; background:rgba(255,255,255,.18); border-radius:4px; padding:1px 6px; text-align:center; }
 .tz-note { color: var(--amber, #b45309); font-weight: 700; }
-.trl-line { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:3px; }
-.trl-chip { display:inline-block; font-size:10px; font-weight:700; line-height:1.4; padding:1px 7px; border-radius:4px;
-  border:1px dashed var(--gray-300); color:var(--gray-400); background:transparent; cursor:pointer; white-space:nowrap; }
-.trl-chip:hover { border-color:var(--gray-500); color:var(--gray-600); }
-.trl-chip.set { border:1px solid #92400e; color:#78350f; background:#fef3c7; font-size:11px; letter-spacing:.3px; }
-.trl-route { font-size:10px; font-weight:700; color:var(--gray-500); }
-.trl-input { width:110px; font-size:12px; font-weight:700; padding:3px 6px; margin-top:3px; border:1.5px solid var(--red); border-radius:4px; text-transform:uppercase; }
-@media print { .trl-chip:not(.set) { display:none; } .trl-chip.set { background:none; border:1.5px solid #000; color:#000; } }
+.trl-line { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:5px; }
+.trl-chip { display:inline-flex; align-items:stretch; border-radius:6px; overflow:hidden; cursor:pointer; white-space:nowrap; line-height:1; }
+.trl-chip .trl-k { display:flex; align-items:center; padding:4px 7px; font-size:10px; font-weight:800; letter-spacing:.5px; text-transform:uppercase; }
+.trl-chip .trl-v { display:flex; align-items:center; padding:4px 9px; font-weight:800; }
+/* set: a bold yellow tag that reads from across the dock */
+.trl-chip.set { border:2px solid #111827; background:#FFD100; }
+.trl-chip.set .trl-k { background:#111827; color:#FFD100; }
+.trl-chip.set .trl-v { color:#111827; font-size:15px; letter-spacing:.6px; font-variant-numeric:tabular-nums; }
+/* empty: looks like a field waiting to be filled */
+.trl-chip.empty { border:2px dashed #d97706; background:#fffbeb; }
+.trl-chip.empty .trl-k { color:#b45309; }
+.trl-chip.empty .trl-v { color:#b45309; font-size:11px; font-weight:700; font-style:italic; padding-left:2px; }
+.trl-chip.empty:hover { background:#fef3c7; border-style:solid; }
+.trl-route { font-size:11px; font-weight:800; color:var(--gray-600); border:1px solid var(--gray-300); border-radius:5px; padding:3px 7px; }
+.trl-input { width:170px; font-size:14px; font-weight:800; padding:5px 8px; margin-top:5px; border:2px solid #d97706; border-radius:6px; text-transform:uppercase; background:#fffbeb; }
+.trl-input:focus { outline:none; box-shadow:0 0 0 3px rgba(217,119,6,.25); }
+.trl-missing { font-size:11px; font-weight:800; border-radius:5px; padding:4px 9px; white-space:nowrap; }
+.trl-missing.some { color:#92400e; background:#fef3c7; border:1px solid #f59e0b; }
+.trl-missing.none { color:var(--green, #15803d); background:#ecfdf5; border:1px solid #86efac; }
+@media screen and (max-width: 640px) {
+  .driver-card .run-row { flex-wrap: wrap; row-gap: 6px; }
+  .driver-card .run-phase { flex: 1 1 150px; min-width: 0; }
+  .trl-chip { max-width: 100%; }
+  .trl-chip .trl-v { overflow: hidden; text-overflow: ellipsis; }
+}
+@media print {
+  .trl-chip.set { background:none; border:2px solid #000; } .trl-chip.set .trl-k { background:#000; color:#fff; } .trl-chip.set .trl-v { color:#000; font-size:14px; }
+  .trl-chip.empty { border:1.5px solid #000; background:none; } .trl-chip.empty .trl-k { color:#000; }
+  .trl-chip.empty .trl-v { color:transparent; min-width:70px; border-bottom:1px solid #000; margin:3px 6px; padding:0; }   /* blank to write in */
+}
 </style>
 </head>
 <body>
@@ -1204,6 +1226,7 @@ th.sortable:hover { background: var(--gray-100); }
               <button type="button" id="view-btn-cards" onclick="setDriverView('cards')">Cards</button>
               <button type="button" id="view-btn-timeline" onclick="setDriverView('timeline')">Timeline</button>
             </span>
+            <span id="trl-missing" class="trl-missing" style="display:none"></span>
             <button class="btn btn-green btn-sm" id="commit-day-btn" onclick="commitToHistory()">📅 Commit Day</button>
             <button class="btn btn-outline btn-sm" onclick="printWithSheetQRs()" title="Print the pass-out sheet, with a QR code on each driver's card that opens their day on their phone">🖨 Print</button>
             <button class="btn btn-outline btn-sm" onclick="exportCSV()">⬇ CSV</button>
@@ -6398,7 +6421,7 @@ function renderDriverCards(result) {
         <div style="display:flex;gap:5px;align-items:center;margin-left:auto;">
           <button class="btn-send-sheet no-print" data-driver="${escAttr(d.name)}" onclick="openSendSheet(this.dataset.driver)" title="Send ${escAttr(d.name)} their day as a link on their phone">📱 Send</button>
           <button class="btn-adhoc-add no-print" onclick="openAdHocModal('${safeName}')">+ Ad Hoc</button>
-          <button class="wi-toggle-btn no-print" onclick="toggleWhatIfPanel('${d.id}')" id="wi-toggle-${d.id}">⚙ What-if</button>
+          ${isModified ? `<button class="wi-toggle-btn no-print" onclick="toggleWhatIfPanel('${d.id}')" id="wi-toggle-${d.id}">⚙ What-if</button>` : ''}
         </div>
       </div>
       <div class="driver-card-runs">${runsHTML}${dropHint}</div>
@@ -6562,6 +6585,7 @@ function renderDriverCards(result) {
   }
 
   grid.innerHTML = cardsHTML;
+  try { updateTrailerCount(); } catch (e) {}
   section.style.display = 'block';
   updateWhatIfBanner();
   try { renderDriverTimeline(result, driversToShow.slice().sort(cardCmp), { byAuto, byBucket, byAdhoc, timings, shoreLoads, unassignedLoads }); }
@@ -7128,9 +7152,19 @@ function setStatus(idx,val) {
 function trailerChip(kind, key, ref) {
   const t = String(ref.trailerNum || '').trim(), r = String(ref.routeNum || '').trim();
   const k = typeof key === 'number' ? key : `'${escAttr(key)}'`;
-  return `<span class="trl-line"><span class="trl-chip ${t ? 'set' : ''}" onclick="event.stopPropagation();editTrailer('${kind}',${k},this)"`
-    + ` title="${t ? 'Trailer # — tap to change' : 'Add the trailer # the driver should take'}">🚛 ${t ? escAttr(t) : '+ Trailer'}</span>`
+  return `<span class="trl-line"><span class="trl-chip ${t ? 'set' : 'empty'}" onclick="event.stopPropagation();editTrailer('${kind}',${k},this)"`
+    + ` title="${t ? 'Trailer # — tap to change' : 'Type the trailer # the driver should take'}">`
+    + `<span class="trl-k">🚛 Trailer</span><span class="trl-v">${t ? escAttr(t) : 'tap to add'}</span></span>`
     + (r ? `<span class="trl-route">Route ${escAttr(r)}</span>` : '') + `</span>`;
+}
+// "12 of 41 runs need a trailer #" next to the Cards / Timeline switch
+function updateTrailerCount() {
+  const el = document.getElementById('trl-missing'); if (!el) return;
+  const chips = [...document.querySelectorAll('#driver-cards-grid .driver-card:not(.is-shore) .trl-chip')];
+  const missing = chips.filter(c => c.classList.contains('empty')).length;
+  el.style.display = chips.length ? '' : 'none';
+  el.className = 'trl-missing ' + (missing ? 'some' : 'none');
+  el.textContent = missing ? `🚛 ${missing} of ${chips.length} runs need a trailer #` : `🚛 All ${chips.length} runs have a trailer #`;
 }
 function editTrailer(kind, key, el) {
   const ref = kind === 'load' ? (state.lastResult && state.lastResult.assignments[key])
@@ -7138,7 +7172,7 @@ function editTrailer(kind, key, el) {
     : (state.adhocMoves || []).find(x => String(x.id) === String(key));
   if (!ref) return;
   const inp = document.createElement('input');
-  inp.type = 'text'; inp.className = 'trl-input'; inp.value = ref.trailerNum || ''; inp.placeholder = 'Trailer #';
+  inp.type = 'text'; inp.className = 'trl-input'; inp.value = ref.trailerNum || ''; inp.placeholder = 'Trailer # — Enter to save';
   inp.maxLength = 20; inp.setAttribute('autocapitalize', 'characters'); inp.setAttribute('enterkeyhint', 'done');
   ['click', 'mousedown', 'dragstart'].forEach(ev => inp.addEventListener(ev, e => e.stopPropagation()));
   let done = false;
@@ -9617,7 +9651,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T02:41:39Z';
+const APP_VERSION = '2026-12-02T13:49:10Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
