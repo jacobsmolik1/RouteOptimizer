@@ -888,6 +888,91 @@ th.sortable:hover { background: var(--gray-100); }
 }
 </style>
 <script src="qrcode.js"></script>
+
+<style id="phone-layout">
+/* ── PHONE LAYOUT (≤640px) — applies only to narrow screens; desktop is untouched ── */
+@media screen and (max-width: 640px) {
+  /* iOS zooms the page when a field under 16px gets focus — keep fields at 16px */
+  input:not([type=checkbox]):not([type=radio]):not([type=range]), select, textarea { font-size: 16px !important; }
+
+  /* banners: one line each */
+  body > .test-banner { font-size: 11px !important; padding: 4px 10px !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  #test-banner { font-size: 11px !important; padding: 4px 10px !important; line-height: 1.35; }
+
+  /* header: one slim row */
+  header { padding: 6px 10px !important; min-height: 0 !important; height: auto !important; gap: 8px; }
+  .hdr-left { gap: 8px; min-width: 0; flex: 1 1 auto; }
+  .hdr-logo { padding-right: 8px; gap: 6px; }
+  .hdr-logo img { height: 32px !important; width: 32px !important; }
+  .hdr-left > div:last-child { min-width: 0; }
+  .hdr-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hdr-sub { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .hdr-right { gap: 6px; flex: 0 0 auto; }
+  .hdr-user { gap: 4px !important; }
+  .hdr-user-email { display: none !important; }
+  .hdr-logout-btn { padding: 4px 7px !important; font-size: 10px !important; }
+  #sync-indicator { font-size: 10px !important; padding: 2px 6px !important; white-space: nowrap; }
+  .hdr-date { font-size: 10px; white-space: nowrap; }
+  .hdr-date strong { font-size: 11px; }
+  #hdr-day { display: none; }
+  .hdr-settings-btn { width: 34px; height: 34px; }
+
+  /* tabs: share the width evenly */
+  .tab-bar { padding: 0; overflow-x: auto; }
+  .tab-btn { flex: 1 0 auto; padding: 13px 10px; }
+  .tab-content { padding: 12px 10px; }
+
+  /* card headers: let buttons drop to a second line instead of colliding */
+  .card-header { flex-wrap: wrap; gap: 8px; padding: 10px 12px; }
+  .card-body { padding: 12px; }
+
+  /* daily load input: name + hours on line 1, time / count / build day on line 2 */
+  .phase-row { flex-wrap: wrap; row-gap: 8px; column-gap: 8px; padding: 10px 12px; }
+  .phase-label { flex: 1 1 40%; min-width: 0; font-size: 15px; }
+  .phase-hrs { order: 1; }
+  .phase-time, .phase-input, .phase-buildday-btn { order: 2; }
+  .phase-time { width: 112px; margin-left: 30px; }
+  .phase-input { width: 72px !important; }
+  .phase-reorder button { font-size: 13px; padding: 2px 7px; }
+  .phase-buildday-btn { margin-left: auto; white-space: nowrap; }
+
+  /* driver workload: name · hours · Out on line 1, bar full width on line 2 */
+  .workload-row { flex-wrap: wrap; row-gap: 3px; column-gap: 8px; padding: 6px 0; }
+  .workload-name { flex: 1 1 0; width: auto; min-width: 0; font-size: 13px; }
+  .workload-hrs { width: auto; display: flex; gap: 6px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .workload-bar-wrap { order: 9; flex: 1 0 100%; height: 6px; }
+  .btn-return { padding: 5px 10px; }
+  .workload-hrs .wk-hrs:last-child { display: none; } /* "+0:30 brk" — same on every row; full detail stays on desktop */
+
+  /* driver assignment cards: one per row */
+  .driver-cards-grid { grid-template-columns: 1fr !important; gap: 10px; }
+  .driver-card-header { flex-wrap: wrap; row-gap: 8px; }
+  .driver-card-header > div:last-child { flex-wrap: wrap; justify-content: flex-end; }
+  .run-move { min-width: 26px; min-height: 22px; font-size: 12px; }
+  .out-btn { padding: 5px 8px; }
+
+  /* tables keep scrolling sideways, with the first column pinned */
+  .tbl-wrap { -webkit-overflow-scrolling: touch; }
+  .tbl-wrap table th:first-child, .tbl-wrap table td:first-child { position: sticky; left: 0; z-index: 1; background: inherit; }
+  .tbl-wrap table td:first-child { background: #fff; box-shadow: 1px 0 0 var(--gray-200); }
+  .tbl-wrap table th:first-child { background: var(--black, #111); }
+
+  /* pop-ups use the whole width */
+  .modal, .modal-box, .modal-content { max-width: calc(100vw - 16px) !important; }
+
+  /* timeline: narrower driver column so more of the day shows; still scrolls sideways */
+  .tl-wrap { -webkit-overflow-scrolling: touch; }
+  .tl-row, .tl-axis { grid-template-columns: 118px 1fr; }
+  .tl-name { padding: 5px 7px; }
+
+  /* driver roster: action buttons side by side instead of stacked */
+  #tab-fleet td:last-child { white-space: nowrap; }
+  #tab-fleet .btn-group { flex-wrap: nowrap; }
+
+  /* settings & other pop-ups: wide tables scroll sideways inside the pop-up */
+  .modal-body table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
+}
+</style>
 </head>
 <body>
 <div id="test-banner" class="no-print" style="background:#7c3aed;color:#fff;font-size:12px;font-weight:600;padding:6px 14px;text-align:center;line-height:1.5;">
@@ -9363,7 +9448,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-11-30T19:35:22Z';
+const APP_VERSION = '2026-12-02T00:32:26Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
