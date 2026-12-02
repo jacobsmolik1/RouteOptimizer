@@ -907,8 +907,13 @@ th.sortable:hover { background: var(--gray-100); }
   .hdr-left > div:last-child { min-width: 0; }
   .hdr-title { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
   .hdr-sub { font-size: 10px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-  .hdr-right { gap: 6px; flex: 0 0 auto; }
-  .hdr-user { gap: 4px !important; }
+  header { flex-wrap: wrap; row-gap: 6px; }
+  .hdr-right { display: contents; }           /* let the signed-in buttons drop to their own row */
+  .hdr-left { order: 1; }
+  .hdr-date { order: 2; margin-left: auto; }
+  #btn-settings-gear, #dc-switcher { order: 3; }
+  .hdr-user { order: 4; flex: 1 0 100%; display: flex; justify-content: flex-end; gap: 6px !important; overflow-x: auto; }
+  .hdr-user:not(:has(> :not([style*="display:none"]):not(:empty))) { display: none; }
   .hdr-user-email { display: none !important; }
   .hdr-logout-btn { padding: 4px 7px !important; font-size: 10px !important; }
   #sync-indicator { font-size: 10px !important; padding: 2px 6px !important; white-space: nowrap; }
@@ -9448,7 +9453,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T00:32:26Z';
+const APP_VERSION = '2026-12-02T00:40:34Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
