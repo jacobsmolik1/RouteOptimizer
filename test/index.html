@@ -6052,7 +6052,7 @@ function tlDriverSegments(d, result, ctx) {
     if (!home) segs.push({ kind: 'manual-back', start: start + half, end: start + 2 * half, b });
   });
   adh.forEach(m => {
-    const start = m.seqMins != null ? m.seqMins : (m.actualOutTime ? isoToMins(m.actualOutTime) : toMinutes(m.dispatchTime || '00:00'));
+    const start = m.actualOutTime ? isoToMins(m.actualOutTime) : (m.seqMins != null ? m.seqMins : toMinutes(m.dispatchTime || '00:00'));   // a stamped out time is when it really left
     segs.push({ kind: 'adhoc', start, end: start + Math.round(m.hrs * 60), m });
   });
   const dh = driverDHHrs(d) * 60;
@@ -9457,7 +9457,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T00:46:12Z';
+const APP_VERSION = '2026-12-02T01:00:50Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
