@@ -967,8 +967,12 @@ th.sortable:hover { background: var(--gray-100); }
 
   /* timeline: narrower driver column so more of the day shows; still scrolls sideways */
   .tl-wrap { -webkit-overflow-scrolling: touch; }
+  .tl { min-width: 1100px; }                  /* same hour scale as a laptop, so bar labels have room; swipe sideways */
   .tl-row, .tl-axis { grid-template-columns: 118px 1fr; }
   .tl-name { padding: 5px 7px; }
+  .tl-name b { white-space: normal; overflow: visible; line-height: 1.2; }   /* full driver names, wrapped */
+  .tl-legend > span:last-child { display: none; }                            /* "click / drag" hint is for a mouse */
+  .tl-legend::after { content: 'Tap a run to reassign · 🔒 locked/out'; flex-basis: 100%; color: var(--gray-500); }
 
   /* driver roster: action buttons side by side instead of stacked */
   #tab-fleet td:last-child { white-space: nowrap; }
@@ -9453,7 +9457,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T00:40:34Z';
+const APP_VERSION = '2026-12-02T00:46:12Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
