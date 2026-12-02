@@ -983,6 +983,14 @@ th.sortable:hover { background: var(--gray-100); }
 }
 .hdr-tz { display:block; margin-top:2px; font-size:9.5px; font-weight:700; letter-spacing:.3px; background:rgba(255,255,255,.18); border-radius:4px; padding:1px 6px; text-align:center; }
 .tz-note { color: var(--amber, #b45309); font-weight: 700; }
+.trl-line { display:flex; flex-wrap:wrap; gap:6px; align-items:center; margin-top:3px; }
+.trl-chip { display:inline-block; font-size:10px; font-weight:700; line-height:1.4; padding:1px 7px; border-radius:4px;
+  border:1px dashed var(--gray-300); color:var(--gray-400); background:transparent; cursor:pointer; white-space:nowrap; }
+.trl-chip:hover { border-color:var(--gray-500); color:var(--gray-600); }
+.trl-chip.set { border:1px solid #92400e; color:#78350f; background:#fef3c7; font-size:11px; letter-spacing:.3px; }
+.trl-route { font-size:10px; font-weight:700; color:var(--gray-500); }
+.trl-input { width:110px; font-size:12px; font-weight:700; padding:3px 6px; margin-top:3px; border:1.5px solid var(--red); border-radius:4px; text-transform:uppercase; }
+@media print { .trl-chip:not(.set) { display:none; } .trl-chip.set { background:none; border:1.5px solid #000; color:#000; } }
 </style>
 </head>
 <body>
@@ -6280,7 +6288,7 @@ function renderDriverCards(result) {
       `<div class="run-row bucket-row">
         <span class="drag-handle" style="visibility:hidden;">⠿</span>
         <span class="run-label" style="background:var(--red);min-width:38px;font-size:8px;">MANUAL</span>
-        <span class="run-phase">${b.phase}<span style="display:block;font-size:9px;color:var(--gray-400);">${b.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(b.actualOutTime)}</span>`:(leaveTxt(b, true) || `${b.dispatchTime} dispatch`)}</span></span>
+        <span class="run-phase">${b.phase}<span style="display:block;font-size:9px;color:var(--gray-400);">${b.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(b.actualOutTime)}</span>`:(leaveTxt(b, true) || `${b.dispatchTime} dispatch`)}</span>${trailerChip('manual', b.id, b)}</span>
         <span class="run-hrs">${b.hrs.toFixed(2)}h</span>
         <button class="out-btn ${b.actualOutTime?'stamped':''} no-print" onclick="event.stopPropagation();openBucketOutModal('${b.id}')" title="Set / edit the actual departure (Out) time for this manual load">${b.actualOutTime?'✓ Out':'⏱ Out'}</button>
         <button class="btn-remove-bkt no-print" onclick="event.stopPropagation();removeBucketAssignment('${b.id}')">✕</button>
@@ -6293,7 +6301,7 @@ function renderDriverCards(result) {
           <button class="run-move" title="Move later" onclick="event.stopPropagation();moveAdhoc('${m.id}',1)">▼</button>
         </span>
         <span class="run-label" style="background:var(--blue);min-width:38px;font-size:8px;">AD HOC</span>
-        <span class="run-phase">${m.destName} — ${typeLabels[m.type]||m.type}<span style="display:block;font-size:9px;color:var(--gray-400);">${m.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(m.actualOutTime)}</span>`:(leaveTxt(m, m.type !== 'bobtail-ow') || (m.dispatchTime?fmt12h(m.dispatchTime)+' dispatch':''))}${m.notes?((m.actualOutTime||m.dispatchTime)?' · ':'')+m.notes:''}</span></span>
+        <span class="run-phase">${m.destName} — ${typeLabels[m.type]||m.type}<span style="display:block;font-size:9px;color:var(--gray-400);">${m.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(m.actualOutTime)}</span>`:(leaveTxt(m, m.type !== 'bobtail-ow') || (m.dispatchTime?fmt12h(m.dispatchTime)+' dispatch':''))}${m.notes?((m.actualOutTime||m.dispatchTime)?' · ':'')+m.notes:''}</span>${trailerChip('adhoc', m.id, m)}</span>
         <span class="run-hrs">${m.hrs.toFixed(2)}h</span>
         <button class="out-btn ${m.actualOutTime?'stamped':''} no-print" onclick="event.stopPropagation();openAdhocOutModal('${m.id}')" title="Set / edit the actual departure (Out) time for this ad-hoc move">${m.actualOutTime?'✓ Out':'⏱ Out'}</button>
         <button class="btn-remove-bkt no-print" onclick="event.stopPropagation();removeAdhocMove('${m.id}')">✕</button>
@@ -6338,7 +6346,7 @@ function renderDriverCards(result) {
             <button class="run-move" title="Move later" onclick="event.stopPropagation();moveRun(${loadIdx},1)">▼</button>
           </span>
           <span class="run-label ${runColors[i] || 'run3'}">RUN ${i + 1}</span>
-          <span class="run-phase">${r.phase}${homeTag}<span style="display:block;">${timeInfo}</span></span>
+          <span class="run-phase">${r.phase}${homeTag}<span style="display:block;">${timeInfo}</span>${trailerChip('load', loadIdx, r)}</span>
           <span class="run-hrs">${driveHrs.toFixed(2)}h</span>
           ${lockBtn}${outBtn}
         </div>` });
@@ -7116,8 +7124,42 @@ function setStatus(idx,val) {
   renderAssignmentsTable(state.lastResult);
 }
 
+// ── Trailer # on the cards ───────────────────────────────────────────────────────
+function trailerChip(kind, key, ref) {
+  const t = String(ref.trailerNum || '').trim(), r = String(ref.routeNum || '').trim();
+  const k = typeof key === 'number' ? key : `'${escAttr(key)}'`;
+  return `<span class="trl-line"><span class="trl-chip ${t ? 'set' : ''}" onclick="event.stopPropagation();editTrailer('${kind}',${k},this)"`
+    + ` title="${t ? 'Trailer # — tap to change' : 'Add the trailer # the driver should take'}">🚛 ${t ? escAttr(t) : '+ Trailer'}</span>`
+    + (r ? `<span class="trl-route">Route ${escAttr(r)}</span>` : '') + `</span>`;
+}
+function editTrailer(kind, key, el) {
+  const ref = kind === 'load' ? (state.lastResult && state.lastResult.assignments[key])
+    : kind === 'manual' ? (state.bucketAsgn || []).find(x => String(x.id) === String(key))
+    : (state.adhocMoves || []).find(x => String(x.id) === String(key));
+  if (!ref) return;
+  const inp = document.createElement('input');
+  inp.type = 'text'; inp.className = 'trl-input'; inp.value = ref.trailerNum || ''; inp.placeholder = 'Trailer #';
+  inp.maxLength = 20; inp.setAttribute('autocapitalize', 'characters'); inp.setAttribute('enterkeyhint', 'done');
+  ['click', 'mousedown', 'dragstart'].forEach(ev => inp.addEventListener(ev, e => e.stopPropagation()));
+  let done = false;
+  const finish = save => {
+    if (done) return; done = true;
+    const val = inp.value.trim();
+    if (save && val !== String(ref.trailerNum || '')) {
+      if (kind === 'load') setTrailerNum(key, val);
+      else if (kind === 'manual') setBucketField(key, 'trailerNum', val);
+      else setAdhocField(key, 'trailerNum', val);
+    }
+    renderAllDriverCards();
+    if (state.lastResult) renderAssignmentsTable(state.lastResult);   // keep the table's Trailer column in step
+  };
+  inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });
+  inp.addEventListener('blur', () => finish(true));
+  el.replaceWith(inp); inp.focus(); inp.select();
+}
+
 function setTrailerNum(idx,val) {
-  if (state.lastResult) { state.lastResult.assignments[idx].trailerNum=val; saveResult(); }
+  if (state.lastResult) { state.lastResult.assignments[idx].trailerNum = String(val || '').trim(); saveResult(); }
 }
 
 function escAttr(v) { return String(v ?? '').replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;'); }
@@ -9575,7 +9617,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T01:12:22Z';
+const APP_VERSION = '2026-12-02T02:41:39Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;

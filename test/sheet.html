@@ -143,8 +143,8 @@ function render(j) {
       const b = x.b, r = refs(b);
       rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag manual">LOAD</span><div class="what">${esc(b.phase || b.dest)}</div><div class="sub">To ${place(b.dest)} · arrive <b>~${fmt(x.eta)}</b></div>${r ? `<div class="sub">${r}</div>` : ''}</div></li>`);
     } else {
-      const m = x.m;
-      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag adhoc">MOVE</span><div class="what">${esc(m.destName || 'Trailer move')}</div>${m.notes ? `<div class="sub">${esc(m.notes)}</div>` : ''}<div class="sub">Done ~${fmt(x.end)}</div></div></li>`);
+      const m = x.m, r = refs(m);
+      rows.push(`<li><div class="t">${fmt(x.start)}</div><div><span class="tag adhoc">MOVE</span><div class="what">${esc(m.destName || 'Trailer move')}</div>${m.notes ? `<div class="sub">${esc(m.notes)}</div>` : ''}<div class="sub">Done ~${fmt(x.end)}</div>${r ? `<div class="sub">${r}</div>` : ''}</div></li>`);
     }
   });
   const drive = (j.loads || []).reduce((t, a) => t + (a.homeReturn ? (Number(a.hrs) || 0) / 2 : (Number(a.hrs) || 0)), 0)
