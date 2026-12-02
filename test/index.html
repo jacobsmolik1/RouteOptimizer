@@ -981,6 +981,8 @@ th.sortable:hover { background: var(--gray-100); }
   /* settings & other pop-ups: wide tables scroll sideways inside the pop-up */
   .modal-body table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
+.hdr-tz { display:block; margin-top:2px; font-size:9.5px; font-weight:700; letter-spacing:.3px; background:rgba(255,255,255,.18); border-radius:4px; padding:1px 6px; text-align:center; }
+.tz-note { color: var(--amber, #b45309); font-weight: 700; }
 </style>
 </head>
 <body>
@@ -1042,6 +1044,7 @@ th.sortable:hover { background: var(--gray-100); }
     <div class="hdr-date">
       <strong id="hdr-date"></strong>
       <span id="hdr-day"></span>
+      <span id="hdr-tz-badge" class="hdr-tz" style="display:none"></span>
     </div>
     <button class="hdr-settings-btn no-print" id="btn-settings-gear" onclick="openSettings()" title="Settings" style="display:none">⚙</button>
     <div class="dc-switcher no-print" id="dc-switcher">
@@ -5096,7 +5099,7 @@ function renderHistoryTab() {
         const adhocN = runs.filter(r =>  r.adhoc).length;
         const chips = runs.map(r => {
           let depMins = null, stamped = false;
-          if (r.o) { const dt = new Date(r.o); depMins = dt.getHours() * 60 + dt.getMinutes(); stamped = true; }
+          if (r.o) { depMins = isoToMins(r.o); stamped = true; }
           else if (r.dt) { depMins = toMinutes(r.dt); }
           const depStr = depMins != null ? fmt12h(minutesToHHMM(depMins)) : '';
           if (r.adhoc) {
@@ -6044,15 +6047,17 @@ function tlDriverSegments(d, result, ctx) {
     }
   });
   bkt.forEach(b => {
-    const start = b.actualOutTime ? isoToMins(b.actualOutTime) : toMinutes(b.dispatchTime || '00:00');
-    const home = !!(d.domicileDest && b.dest === d.domicileDest);
+    const t = ctx.timings.get(b);
     const half = Math.round((b.hrs / 2) * 60);
+    const start = t ? t.start : (b.actualOutTime ? isoToMins(b.actualOutTime) : toMinutes(b.dispatchTime || '00:00'));
+    const home = !!(d.domicileDest && b.dest === d.domicileDest);
     if (home) hasHome = true;
     segs.push({ kind: 'manual', start, end: start + half, b, home });
     if (!home) segs.push({ kind: 'manual-back', start: start + half, end: start + 2 * half, b });
   });
   adh.forEach(m => {
-    const start = m.actualOutTime ? isoToMins(m.actualOutTime) : (m.seqMins != null ? m.seqMins : toMinutes(m.dispatchTime || '00:00'));   // a stamped out time is when it really left
+    const t = ctx.timings.get(m);
+    const start = t ? t.start : (m.actualOutTime ? isoToMins(m.actualOutTime) : toMinutes(m.dispatchTime || '00:00'));
     segs.push({ kind: 'adhoc', start, end: start + Math.round(m.hrs * 60), m });
   });
   const dh = driverDHHrs(d) * 60;
@@ -6087,7 +6092,7 @@ function renderDriverTimeline(result, drivers, ctx) {
     if ((m - t0) % step === 0 && m < t1) ticks += `<div class="tl-tick" style="left:${X(m)}"><span>${tlTime(m).replace(':00', '')}</span></div>`;
     grid += `<div class="tl-grid" style="left:${X(m)}"></div>`;
   }
-  const now = new Date(), nowM = now.getHours() * 60 + now.getMinutes();
+  const nowM = dcNowMins();
   const nowLine = (nowM > t0 && nowM < t1) ? `<div class="tl-now" style="left:${X(nowM)}" title="Now ${tlTime(nowM)}"></div>` : '';
   const destName = code => (state.destinations.find(x => x.code === code) || {}).name || code;
   const segHTML = (x) => {
@@ -6147,7 +6152,7 @@ function renderDriverCards(result) {
   const section = document.getElementById('driver-cards-section');
   // Shared timeline (anchors on stamped out-times + cascades) — same map the
   // assignments table & CSV use, so every view shows identical, live ETAs.
-  const timings = result ? computeRunTimings(result) : new Map();
+  const timings = computeRunTimings(result);
 
   const bucketAsgn = state.bucketAsgn || [];
   const adhocMoves = state.adhocMoves || [];
@@ -6268,24 +6273,27 @@ function renderDriverCards(result) {
     const effMins = (out, disp) => out ? isoToMins(out) : toMinutes(disp || '00:00');
     const rowItems = [];
 
-    bktRuns.forEach(b => rowItems.push({ sortMins: effMins(b.actualOutTime, b.dispatchTime), homeReturn: false, html:
+    const seqOf = (ref, fb) => { const t = timings.get(ref); return t ? t.seq : fb; };
+    const leaveTxt = (ref, rt) => { const t = timings.get(ref); if (!t) return '';
+      return `Leave ~${fmt12h(minutesToHHMM(t.start % 1440))}` + (rt && t.end > t.eta ? ` · back ~${fmt12h(minutesToHHMM(t.end % 1440))}` : ''); };
+    bktRuns.forEach(b => rowItems.push({ sortMins: seqOf(b, effMins(b.actualOutTime, b.dispatchTime)), homeReturn: false, html:
       `<div class="run-row bucket-row">
         <span class="drag-handle" style="visibility:hidden;">⠿</span>
         <span class="run-label" style="background:var(--red);min-width:38px;font-size:8px;">MANUAL</span>
-        <span class="run-phase">${b.phase}<span style="display:block;font-size:9px;color:var(--gray-400);">${b.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(b.actualOutTime)}</span>`:`${b.dispatchTime} dispatch`}</span></span>
+        <span class="run-phase">${b.phase}<span style="display:block;font-size:9px;color:var(--gray-400);">${b.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(b.actualOutTime)}</span>`:(leaveTxt(b, true) || `${b.dispatchTime} dispatch`)}</span></span>
         <span class="run-hrs">${b.hrs.toFixed(2)}h</span>
         <button class="out-btn ${b.actualOutTime?'stamped':''} no-print" onclick="event.stopPropagation();openBucketOutModal('${b.id}')" title="Set / edit the actual departure (Out) time for this manual load">${b.actualOutTime?'✓ Out':'⏱ Out'}</button>
         <button class="btn-remove-bkt no-print" onclick="event.stopPropagation();removeBucketAssignment('${b.id}')">✕</button>
       </div>` }));
 
-    adhRuns.forEach(m => rowItems.push({ sortMins: (m.seqMins != null ? m.seqMins : effMins(m.actualOutTime, m.dispatchTime)), homeReturn: false, html:
+    adhRuns.forEach(m => rowItems.push({ sortMins: seqOf(m, (m.seqMins != null ? m.seqMins : effMins(m.actualOutTime, m.dispatchTime))), homeReturn: false, html:
       `<div class="run-row adhoc-row">
         <span class="run-reorder">
           <button class="run-move" title="Move earlier" onclick="event.stopPropagation();moveAdhoc('${m.id}',-1)">▲</button>
           <button class="run-move" title="Move later" onclick="event.stopPropagation();moveAdhoc('${m.id}',1)">▼</button>
         </span>
         <span class="run-label" style="background:var(--blue);min-width:38px;font-size:8px;">AD HOC</span>
-        <span class="run-phase">${m.destName} — ${typeLabels[m.type]||m.type}<span style="display:block;font-size:9px;color:var(--gray-400);">${m.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(m.actualOutTime)}</span>`:(m.dispatchTime?fmt12h(m.dispatchTime)+' dispatch':'')}${m.notes?((m.actualOutTime||m.dispatchTime)?' · ':'')+m.notes:''}</span></span>
+        <span class="run-phase">${m.destName} — ${typeLabels[m.type]||m.type}<span style="display:block;font-size:9px;color:var(--gray-400);">${m.actualOutTime?`<span style="color:var(--green);font-weight:700;">⏱ Out ${fmtActualTime(m.actualOutTime)}</span>`:(leaveTxt(m, m.type !== 'bobtail-ow') || (m.dispatchTime?fmt12h(m.dispatchTime)+' dispatch':''))}${m.notes?((m.actualOutTime||m.dispatchTime)?' · ':'')+m.notes:''}</span></span>
         <span class="run-hrs">${m.hrs.toFixed(2)}h</span>
         <button class="out-btn ${m.actualOutTime?'stamped':''} no-print" onclick="event.stopPropagation();openAdhocOutModal('${m.id}')" title="Set / edit the actual departure (Out) time for this ad-hoc move">${m.actualOutTime?'✓ Out':'⏱ Out'}</button>
         <button class="btn-remove-bkt no-print" onclick="event.stopPropagation();removeAdhocMove('${m.id}')">✕</button>
@@ -6316,7 +6324,7 @@ function renderDriverCards(result) {
       const outBtn = `<button class="out-btn ${isStamped?'stamped':''}" onclick="event.stopPropagation();openOutModal(${loadIdx})" title="Set / edit the actual departure (Out) time — updates this ETA and the driver's later loads">${isStamped ? '✓ Out' : '⏱ Out'}</button>`;
       const locked = isLocked(r);
       const lockBtn = `<button class="out-btn${locked?' stamped':''}" onclick="event.stopPropagation();toggleLock(${loadIdx})" title="${locked ? (isStamped ? 'Locked (has an out-time) — stays put on Re-run' : 'Locked to this driver — stays put on Re-run. Click to unlock.') : 'Lock this load to this driver so Re-run keeps it put'}">${locked ? '🔒' : '🔓'}</button>`;
-      rowItems.push({ sortMins: startMins, homeReturn: !!r.homeReturn, html:
+      rowItems.push({ sortMins: seqOf(r, startMins), homeReturn: !!r.homeReturn, html:
         `<div class="run-row" draggable="true"
           onclick="openReassignModal(${loadIdx})"
           ondragstart="handleDragStart(event,${loadIdx})"
@@ -6582,7 +6590,54 @@ function sortAssignments(col) {
 
 // Per-load timeline: true departure (when the truck actually leaves the DC for
 // this run) and receiver ETA. Mirrors the driver-card timing exactly.
+// Every driver's whole day — optimizer loads, manual pre-assignments and ad hoc moves — timed as ONE
+// chain in the order the driver card shows it. Optimizer loads keep their own order (_baseRunTimings);
+// manual / ad hoc items slot in where the planner put them (their time, or their ▲▼ position).
+// Each item leaves at its ready time or when the driver is back from the previous one, whichever is
+// later; a stamped out time anchors it. With no manual / ad hoc items this equals _baseRunTimings.
 function computeRunTimings(result) {
+  const base = result ? _baseRunTimings(result) : new Map();
+  const map = new Map(), days = {};
+  const add = (name, it) => { if (name) (days[name] = days[name] || []).push(it); };
+  (state.bucketAsgn || []).forEach(b => add(b.driverName, { kind: 'manual', ref: b,
+    key: b.actualOutTime ? isoToMins(b.actualOutTime) : toMinutes(b.dispatchTime || '00:00') }));
+  (state.adhocMoves || []).forEach(m => add(m.driverName, { kind: 'adhoc', ref: m,
+    key: m.seqMins != null ? m.seqMins : (m.actualOutTime ? isoToMins(m.actualOutTime) : toMinutes(m.dispatchTime || '00:00')) }));
+  if (result) result.assignments.forEach(a => {
+    const n = a.override || a.autoDriver;
+    if (!n || n === DC_CONFIG.externalCarrier || n === 'UNASSIGNED') return;
+    const t = base.get(a); add(n, { kind: 'load', ref: a, key: t ? t.start : toMinutes(a.dispatchTime), ord: t ? t.ord : 0, home: !!a.homeReturn });
+  });
+  Object.entries(days).forEach(([name, items]) => {
+    const loads = items.filter(x => x.kind === 'load').sort((x, y) => x.ord - y.ord);
+    const extras = items.filter(x => x.kind !== 'load').sort((x, y) => x.key - y.key);   // stable: manual before ad hoc on ties
+    const order = []; let i = 0;
+    loads.forEach(L => {
+      while (i < extras.length && (L.home || extras[i].key <= L.key)) order.push(extras[i++]);   // nothing goes after a home run
+      order.push(L);
+    });
+    while (i < extras.length) order.push(extras[i++]);
+    const drv = state.drivers.find(d => d.name === name);
+    let ret = drv && drv.arrivalTime ? toMinutes(drv.arrivalTime) : null;
+    order.forEach((it, seq) => {
+      const r = it.ref;
+      const ready = toMinutes(r.dispatchTime || '00:00');
+      const actual = r.actualOutTime != null ? isoToMins(r.actualOutTime) : null;
+      const start = actual != null ? actual : (ret !== null ? Math.max(ready, ret) : ready);
+      let eta, end;
+      if (it.kind === 'load') { eta = start + Math.round((r.hrs / 2) * 60); end = start + Math.round(r.hrs * 60); }
+      else if (it.kind === 'manual') {
+        const half = Math.round((r.hrs / 2) * 60); eta = start + half;
+        end = (drv && drv.domicileDest && r.dest === drv.domicileDest) ? eta : start + 2 * half;   // a manual load to home ends the day there
+      } else { end = start + Math.round(r.hrs * 60); eta = r.type === 'bobtail-ow' ? end : start + Math.round((r.hrs / 2) * 60); }
+      ret = end;
+      map.set(r, { start, eta, end, actual: actual != null, seq, key: it.key, kind: it.kind });
+    });
+  });
+  return map;
+}
+// Optimizer loads only, in their own order (the original timing rule) — the base the chain builds on.
+function _baseRunTimings(result) {
   const map = new Map();
   const byDriver = {};
   result.assignments.forEach(a => {
@@ -6610,7 +6665,7 @@ function computeRunTimings(result) {
                   : (ret !== null ? Math.max(disp, ret) : disp);
       const eta   = start + Math.round((a.hrs / 2) * 60);
       ret = start + Math.round(a.hrs * 60);
-      map.set(a, { start, eta, actual: actualStart != null });
+      map.set(a, { start, eta, actual: actualStart != null, ord: map.size });
     });
   });
   return map;
@@ -6618,8 +6673,65 @@ function computeRunTimings(result) {
 
 // Minutes-since-midnight (local) from a stored ISO out-time.
 function isoToMins(iso) {
-  const d = new Date(iso);
-  return d.getHours() * 60 + d.getMinutes();
+  const p = _dcClockParts(new Date(iso));
+  return p.h * 60 + p.mi;
+}
+// ── Crossdock clock ─────────────────────────────────────────────────────────────
+// Each crossdock keeps its own local time no matter where the person looking at it sits
+// (a Chattanooga planner opening Montgomery sees Central time, like the Montgomery dock).
+const DC_TIME_ZONES = {
+  'montgomery': 'America/Chicago', 'mobile-crossdock': 'America/Chicago', 'birmingham': 'America/Chicago',
+  'alexandria-crossdock': 'America/Chicago', 'baton-rouge-crossdock': 'America/Chicago',
+  'tifton': 'America/New_York', 'macon-crossdock': 'America/New_York', 'chattanooga-crossdock': 'America/New_York',
+  'south-metro-crossdock': 'America/New_York',
+};
+function dcTimeZone() {
+  if (typeof DC_CONFIG !== 'undefined' && DC_CONFIG) {
+    if (DC_CONFIG.timeZone) return DC_CONFIG.timeZone;
+    const id = String(DC_CONFIG.id || '');
+    const base = id.replace(/-dc-test$/, '').replace(/-test$/, '');
+    const tz = DC_TIME_ZONES[id] || DC_TIME_ZONES[base] || DC_TIME_ZONES[base + '-crossdock'];
+    if (tz) return tz;
+  }
+  return Intl.DateTimeFormat().resolvedOptions().timeZone;
+}
+const _dcFmtCache = {};
+function _dcClockParts(date, tz) {
+  if (!(date instanceof Date) || isNaN(date.getTime())) return { y: NaN, mo: NaN, d: NaN, h: NaN, mi: NaN, s: NaN };   // same as new Date(bad).getHours()
+  tz = tz || dcTimeZone();
+  const f = _dcFmtCache[tz] || (_dcFmtCache[tz] = new Intl.DateTimeFormat('en-US', { timeZone: tz, hourCycle: 'h23',
+    year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }));
+  const o = {}; f.formatToParts(date).forEach(x => { o[x.type] = x.value; });
+  return { y: +o.year, mo: +o.month, d: +o.day, h: (+o.hour) % 24, mi: +o.minute, s: +o.second };
+}
+function dcNowMins() { const p = _dcClockParts(new Date()); return p.h * 60 + p.mi; }
+// The instant that is h:mm today on the crossdock's clock.
+function dcIsoFromMins(mins) {
+  const today = _dcClockParts(new Date());
+  const want = Date.UTC(today.y, today.mo - 1, today.d, Math.floor(mins / 60), mins % 60);
+  let t = want;
+  for (let i = 0; i < 2; i++) {            // two passes settle the zone offset (incl. DST days)
+    const q = _dcClockParts(new Date(t));
+    t += want - Date.UTC(q.y, q.mo - 1, q.d, q.h, q.mi);
+  }
+  return new Date(t).toISOString();
+}
+function dcZoneName() {
+  const tz = dcTimeZone();
+  return ({ 'America/Chicago': 'Central', 'America/New_York': 'Eastern', 'America/Denver': 'Mountain', 'America/Los_Angeles': 'Pacific' })[tz]
+    || (new Intl.DateTimeFormat('en-US', { timeZone: tz, timeZoneName: 'short' }).formatToParts(new Date()).find(x => x.type === 'timeZoneName') || {}).value || tz;
+}
+// True when this computer's clock reads differently from the crossdock's right now.
+function dcZoneDiffers() {
+  const now = new Date(), a = _dcClockParts(now), b = _dcClockParts(now, Intl.DateTimeFormat().resolvedOptions().timeZone);
+  return a.h !== b.h || a.mi !== b.mi || a.d !== b.d;
+}
+function updateDcZoneBadge() {
+  const el = document.getElementById('hdr-tz-badge'); if (!el) return;
+  const differs = dcZoneDiffers();
+  el.style.display = differs ? '' : 'none';
+  el.textContent = differs ? `Times in ${dcZoneName()}` : '';
+  el.title = differs ? `All times on this page are ${DC_CONFIG ? DC_CONFIG.name || '' : ''} local time (${dcZoneName()}), not this computer's clock.` : '';
 }
 
 function renderAssignmentsTable(result) {
@@ -6760,10 +6872,10 @@ function renderAssignmentsTable(result) {
     return d && !d.onVacation && !(state.whatIf||{})[d.id]?.inactive;
   }).map(b => {
     const dest = state.destinations.find(d => d.code === b.dest);
-    const bOutMins = b.actualOutTime ? (new Date(b.actualOutTime).getHours()*60 + new Date(b.actualOutTime).getMinutes()) : (b.dispatchTime ? toMinutes(b.dispatchTime) : null);
+    const bOutMins = b.actualOutTime ? isoToMins(b.actualOutTime) : (b.dispatchTime ? toMinutes(b.dispatchTime) : null);
     const bDispCell = b.actualOutTime
       ? `<span style="color:var(--green);font-weight:700;">${fmtActualTime(b.actualOutTime)}</span><span style="display:block;font-size:9px;color:var(--green);">⏱ actual out</span>`
-      : (b.dispatchTime || '—');
+      : ((t => t ? `<span style="font-weight:700;">${minutesToHHMM(t.start % 1440)}</span><span style="display:block;font-size:9px;color:var(--gray-400);">after earlier runs</span>` : (b.dispatchTime || '—'))(timings.get(b)));
     const bEtaCell = bOutMins != null ? minutesToHHMM(bOutMins + Math.round((b.hrs/2)*60)) : '—';
     const bktOutBtn = `<button class="no-print" onclick="openBucketOutModal('${b.id}')" title="Set / edit the actual departure (Out) time" style="font-size:10px;padding:2px 6px;background:${b.actualOutTime?'var(--green-bg)':'var(--gray-100)'};color:${b.actualOutTime?'var(--green)':'var(--gray-600)'};border:1px solid ${b.actualOutTime?'rgba(34,197,94,.4)':'var(--gray-200)'};border-radius:3px;cursor:pointer;font-weight:700;">${b.actualOutTime?'✓ Out':'⏱ Out'}</button>`;
     return `<tr class="row-${DEST_COLORS[b.dest]||'shore'}" style="opacity:0.85;">
@@ -6789,10 +6901,10 @@ function renderAssignmentsTable(result) {
     .sort((a, b) => (a.driverName || '').localeCompare(b.driverName || '') || toMinutes(a.dispatchTime || '00:00') - toMinutes(b.dispatchTime || '00:00'))
     .map(m => {
     const typeLabel = typeLabels[m.type] || m.type;
-    const outMins = m.actualOutTime ? (new Date(m.actualOutTime).getHours()*60 + new Date(m.actualOutTime).getMinutes()) : (m.dispatchTime ? toMinutes(m.dispatchTime) : null);
+    const outMins = m.actualOutTime ? isoToMins(m.actualOutTime) : (m.dispatchTime ? toMinutes(m.dispatchTime) : null);
     const dispCell = m.actualOutTime
       ? `<span style="color:var(--green);font-weight:700;">${fmtActualTime(m.actualOutTime)}</span><span style="display:block;font-size:9px;color:var(--green);">⏱ actual out</span>`
-      : (m.dispatchTime || '—');
+      : ((t => t ? `<span style="font-weight:700;">${minutesToHHMM(t.start % 1440)}</span><span style="display:block;font-size:9px;color:var(--gray-400);">after earlier runs</span>` : (m.dispatchTime || '—'))(timings.get(m)));
     const etaCell = outMins != null ? minutesToHHMM(outMins + Math.round((m.hrs/2)*60)) : '—';
     const adhOutBtn = `<button class="no-print" onclick="openAdhocOutModal('${m.id}')" title="Set / edit the actual departure (Out) time" style="font-size:10px;padding:2px 6px;background:${m.actualOutTime?'var(--green-bg)':'var(--gray-100)'};color:${m.actualOutTime?'var(--green)':'var(--gray-600)'};border:1px solid ${m.actualOutTime?'rgba(34,197,94,.4)':'var(--gray-200)'};border-radius:3px;cursor:pointer;font-weight:700;">${m.actualOutTime?'✓ Out':'⏱ Out'}</button>`;
     return `<tr style="background:var(--blue-bg);">
@@ -8268,7 +8380,7 @@ function renderDriverRules() {
 // can never drift. Mirrors the on-screen Pass-Out Sheet: loads grouped by build
 // phase (in build order), then Manual and Ad Hoc sections, plus a summary.
 function _buildExportModel() {
-  const timings = state.lastResult ? computeRunTimings(state.lastResult) : new Map();
+  const timings = computeRunTimings(state.lastResult);
   const hhmm = m => fmt12h(minutesToHHMM(((m % 1440) + 1440) % 1440));
   const carrier = DC_CONFIG.externalCarrier;
   const typeLabels = {'bobtail-rt':'Bobtail RT','bobtail-ow':'Bobtail OW','loaded-rt':'Loaded RT'};
@@ -8307,9 +8419,10 @@ function _buildExportModel() {
   if (bkt.length) {
     const rows = bkt.map(b => {
       const dest = state.destinations.find(d => d.code === b.dest);
-      const out  = b.actualOutTime ? isoToMins(b.actualOutTime) : (b.dispatchTime ? toMinutes(b.dispatchTime) : null);
+      const tb = timings.get(b);
+      const out  = tb ? tb.start : (b.actualOutTime ? isoToMins(b.actualOutTime) : (b.dispatchTime ? toMinutes(b.dispatchTime) : null));
       return { num: 'M', dest: dest ? dest.name : b.dest,
-        depart: b.actualOutTime ? fmtActualTime(b.actualOutTime) : (b.dispatchTime ? fmt12h(b.dispatchTime) : ''),
+        depart: b.actualOutTime ? fmtActualTime(b.actualOutTime) : (out != null ? hhmm(out) : ''),
         eta: out != null ? hhmm(out + Math.round((b.hrs / 2) * 60)) : '',
         miles: dest ? dest.miles1Way * 2 : '', hrs: b.hrs.toFixed(2), driver: b.driverName, run: 'MANUAL',
         trailer: b.trailerNum || '', route: b.routeNum || '', carrier: 'Coca-Cola United', outTime: b.actualOutTime ? fmtActualTime(b.actualOutTime) : '',
@@ -8321,9 +8434,10 @@ function _buildExportModel() {
   const adh = (state.adhocMoves || []);
   if (adh.length) {
     const rows = adh.map(m => {
-      const out = m.actualOutTime ? isoToMins(m.actualOutTime) : (m.dispatchTime ? toMinutes(m.dispatchTime) : null);
+      const tm = timings.get(m);
+      const out = tm ? tm.start : (m.actualOutTime ? isoToMins(m.actualOutTime) : (m.dispatchTime ? toMinutes(m.dispatchTime) : null));
       return { num: 'A', dest: `${m.destName} — ${typeLabels[m.type] || m.type}`,
-        depart: m.actualOutTime ? fmtActualTime(m.actualOutTime) : (m.dispatchTime ? fmt12h(m.dispatchTime) : ''),
+        depart: m.actualOutTime ? fmtActualTime(m.actualOutTime) : (out != null ? hhmm(out) : ''),
         eta: out != null ? hhmm(out + Math.round((m.hrs / 2) * 60)) : '',
         miles: m.miles || '', hrs: m.hrs.toFixed(2), driver: m.driverName, run: 'AD HOC',
         trailer: m.trailerNum || '', route: m.routeNum || '', carrier: 'Coca-Cola United', outTime: m.actualOutTime ? fmtActualTime(m.actualOutTime) : '',
@@ -8671,13 +8785,16 @@ function moveAdhoc(id, dir) {
     .forEach(b => items.push({ sortMins: effMins(b.actualOutTime, b.dispatchTime), homeReturn: false }));
   (state.adhocMoves || []).filter(m => m.driverName === driver)
     .forEach(m => items.push({ id: m.id, sortMins: adhocSort(m), homeReturn: false }));
-  if (state.lastResult) {
+  { // rebuild from the chain so the order matches the card exactly
+    items.length = 0;
     const timings = computeRunTimings(state.lastResult);
-    state.lastResult.assignments
-      .filter(a => (a.override || a.autoDriver) === driver)
-      .forEach(a => { const t = timings.get(a); items.push({ sortMins: t ? t.start : toMinutes(a.dispatchTime), homeReturn: !!a.homeReturn }); });
+    const mine = [];
+    timings.forEach((t, ref) => {
+      const owner = t.kind === 'load' ? (ref.override || ref.autoDriver) : ref.driverName;
+      if (owner === driver) mine.push({ id: t.kind === 'adhoc' ? ref.id : undefined, sortMins: t.key, seq: t.seq, homeReturn: t.kind === 'load' && !!ref.homeReturn });
+    });
+    mine.sort((a, b) => a.seq - b.seq).forEach(x => items.push(x));
   }
-  items.sort((a, b) => (a.homeReturn !== b.homeReturn) ? (a.homeReturn ? 1 : -1) : (a.sortMins - b.sortMins));
   const pos = items.findIndex(it => it.id === id);
   const tgt = pos + dir;
   if (pos < 0 || tgt < 0 || tgt >= items.length) return;      // already at an edge
@@ -8798,9 +8915,10 @@ function _openOutModal(ref, driver, destName, persist) {
   _outRef = ref; _outPersist = persist;
   document.getElementById('out-modal-sub').innerHTML = `<strong>${driver}</strong> → ${destName}`;
   // Prefill with the existing out-time, else the current clock time.
-  const d = ref.actualOutTime ? new Date(ref.actualOutTime) : new Date();
+  const pm = ref.actualOutTime ? isoToMins(ref.actualOutTime) : dcNowMins();
   document.getElementById('out-time-input').value =
-    String(d.getHours()).padStart(2,'0') + ':' + String(d.getMinutes()).padStart(2,'0');
+    String(Math.floor(pm / 60)).padStart(2,'0') + ':' + String(pm % 60).padStart(2,'0');
+  if (dcZoneDiffers()) document.getElementById('out-modal-sub').innerHTML += ` <span class="tz-note">· ${dcZoneName()} time</span>`;
   document.getElementById('out-clear-btn').style.display = ref.actualOutTime ? '' : 'none';
   document.getElementById('out-modal').classList.add('open');
 }
@@ -8850,8 +8968,7 @@ function saveOutTime() {
   const val = document.getElementById('out-time-input').value;
   if (!val) return;
   const [h, m] = val.split(':').map(Number);
-  const d = new Date(); d.setHours(h, m, 0, 0);   // today at the entered gate time
-  _outRef.actualOutTime = d.toISOString();
+  _outRef.actualOutTime = dcIsoFromMins(h * 60 + m);   // today at the entered gate time, on the crossdock's clock
   const persist = _outPersist;
   closeOutModal();
   if (persist) persist();
@@ -8864,16 +8981,16 @@ function clearOutTime() {
 }
 
 function fmtActualTime(isoStr) {
-  const d = new Date(isoStr);
-  const h = d.getHours(), m = d.getMinutes();
+  const p = _dcClockParts(new Date(isoStr));
+  const h = p.h, m = p.mi;
   const ampm = h >= 12 ? 'PM' : 'AM';
   const dh = h > 12 ? h - 12 : (h === 0 ? 12 : h);
   return `${dh}:${String(m).padStart(2,'0')} ${ampm}`;
 }
 
 function calcActualEta(isoStr, hrs) {
-  const eta = new Date(new Date(isoStr).getTime() + hrs * 3600000);
-  const h = eta.getHours(), m = eta.getMinutes();
+  const p = _dcClockParts(new Date(new Date(isoStr).getTime() + hrs * 3600000));
+  const h = p.h, m = p.mi;
   const ampm = h >= 12 ? 'PM' : 'AM';
   const dh = h > 12 ? h - 12 : (h === 0 ? 12 : h);
   return `${dh}:${String(m).padStart(2,'0')} ${ampm}`;
@@ -9271,6 +9388,7 @@ function removeAdhocMove(id) {
 }
 
 function renderAllDriverCards() {
+  try { updateDcZoneBadge(); } catch (e) {}
   renderDriverCards(state.lastResult);
 }
 
@@ -9457,7 +9575,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T01:00:50Z';
+const APP_VERSION = '2026-12-02T01:12:22Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;

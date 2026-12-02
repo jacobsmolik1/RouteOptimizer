@@ -45,7 +45,16 @@ const SUPABASE_ANON_KEY = 'sb_publishable_inW_Tg6O_bKA3u0d2hc6dQ_CtRQKWn0';
 const token = new URLSearchParams(location.search).get('t') || '';
 const esc = v => String(v ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 const toMin = hhmm => { const [h, m] = String(hhmm || '0:0').split(':').map(Number); return (h || 0) * 60 + (m || 0); };
-const isoMin = iso => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
+// Times are the crossdock's own clock (Montgomery = Central), same as the planner's screen.
+const DC_TIME_ZONES = { 'montgomery': 'America/Chicago', 'mobile-crossdock': 'America/Chicago', 'birmingham': 'America/Chicago',
+  'alexandria-crossdock': 'America/Chicago', 'baton-rouge-crossdock': 'America/Chicago', 'tifton': 'America/New_York',
+  'macon-crossdock': 'America/New_York', 'chattanooga-crossdock': 'America/New_York', 'south-metro-crossdock': 'America/New_York' };
+let dcTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+const tzFor = slug => { slug = String(slug || ''); const base = slug.replace(/-dc-test$/, '').replace(/-test$/, '');
+  return DC_TIME_ZONES[slug] || DC_TIME_ZONES[base] || DC_TIME_ZONES[base + '-crossdock'] || Intl.DateTimeFormat().resolvedOptions().timeZone; };
+const isoMin = iso => { const d = new Date(iso); if (isNaN(d)) return NaN;
+  const o = {}; new Intl.DateTimeFormat('en-US', { timeZone: dcTz, hourCycle: 'h23', hour: '2-digit', minute: '2-digit' }).formatToParts(d).forEach(x => o[x.type] = x.value);
+  return ((+o.hour) % 24) * 60 + (+o.minute); };
 const fmt = m => { m = ((Math.round(m) % 1440) + 1440) % 1440; const h = Math.floor(m / 60), mm = m % 60; return `${(h % 12) || 12}:${String(mm).padStart(2, '0')} ${h < 12 ? 'AM' : 'PM'}`; };
 const fmtHHMM = s => fmt(toMin(s));
 async function load() {
@@ -66,6 +75,7 @@ function show(text) {
   if (document.getElementById('sub').textContent === 'Loading…') document.getElementById('sub').textContent = '';
 }
 function render(j) {
+  if (j.slug) dcTz = tzFor(j.slug);
   const date = new Date(j.date + 'T12:00:00');
   document.getElementById('who').textContent = j.driver;
   document.getElementById('sub').textContent = `${j.crossdock} · ${date.toLocaleDateString([], { weekday: 'long', month: 'short', day: 'numeric' })}`;
@@ -74,25 +84,40 @@ function render(j) {
   const wins = (j.settings && j.settings.receiverWindows) || {};
   const avg = Number(j.settings && j.settings.avgSpeed) || 50;
   const info = j.driverInfo || {};
-  // Same order and timing rules as the planner's screen: runs chained from the arrival time,
-  // a stamped out-time anchors that run, the run home goes last.
+  // Same order and timing rules as the planner's screen: loads in the optimizer's order, manual and
+  // ad hoc trips where the dispatcher put them, the whole day chained from the arrival time (each trip
+  // leaves when it's ready or when the driver is back, whichever is later); a stamped out-time anchors it.
   const loads = (j.loads || []).slice();
   const manualSeq = loads.some(a => a.manualSeq);
   loads.sort((a, b) => manualSeq ? ((a.driverLoadNum || 0) - (b.driverLoadNum || 0)) || (toMin(a.dispatchTime) - toMin(b.dispatchTime))
                                  : (a.homeReturn !== b.homeReturn ? (a.homeReturn ? 1 : -1) : (toMin(a.dispatchTime) - toMin(b.dispatchTime)) || ((a.driverLoadNum || 0) - (b.driverLoadNum || 0))));
   let ret = info.arrivalTime ? toMin(info.arrivalTime) : null;
+  const baseStart = new Map();
+  loads.forEach(a => { const out = a.actualOutTime ? isoMin(a.actualOutTime) : null;
+    const st = out != null ? out : (ret != null ? Math.max(toMin(a.dispatchTime), ret) : toMin(a.dispatchTime)); ret = st + Math.round((Number(a.hrs) || 0) * 60); baseStart.set(a, st); });
+  const extras = [...(j.manual || []).map(b => ({ kind: 'manual', b, key: b.actualOutTime ? isoMin(b.actualOutTime) : toMin(b.dispatchTime) })),
+                  ...(j.adhoc || []).map(m => ({ kind: 'adhoc', m, key: m.seqMins != null ? Number(m.seqMins) : (m.actualOutTime ? isoMin(m.actualOutTime) : toMin(m.dispatchTime)) }))]
+                 .sort((x, y) => x.key - y.key);
+  const order = []; let xi = 0;
+  loads.forEach(a => { while (xi < extras.length && (a.homeReturn || extras[xi].key <= baseStart.get(a))) order.push(extras[xi++]); order.push({ kind: 'load', a }); });
+  while (xi < extras.length) order.push(extras[xi++]);
+  ret = info.arrivalTime ? toMin(info.arrivalTime) : null;
   const items = [];
-  loads.forEach(a => {
-    const out = a.actualOutTime ? isoMin(a.actualOutTime) : null;
-    const start = out != null ? out : (ret != null ? Math.max(toMin(a.dispatchTime), ret) : toMin(a.dispatchTime));
-    const hrs = Number(a.hrs) || 0, eta = start + Math.round(hrs / 2 * 60);
-    ret = start + Math.round(hrs * 60);
-    const w = wins[a.dest], late = !!(w && w.close && eta > toMin(w.close));
-    items.push({ start, kind: a.homeReturn ? 'home' : 'run', a, eta, back: ret, w, late, out });
+  order.forEach(it => {
+    const r = it.a || it.b || it.m;
+    const out = r.actualOutTime ? isoMin(r.actualOutTime) : null;
+    const start = out != null ? out : (ret != null ? Math.max(toMin(r.dispatchTime), ret) : toMin(r.dispatchTime));
+    const hrs = Number(r.hrs) || 0;
+    if (it.kind === 'load') {
+      const a = r, eta = start + Math.round(hrs / 2 * 60); ret = start + Math.round(hrs * 60);
+      const w = wins[a.dest], late = !!(w && w.close && eta > toMin(w.close));
+      items.push({ start, kind: a.homeReturn ? 'home' : 'run', a, eta, back: ret, w, late, out });
+    } else if (it.kind === 'manual') {
+      const half = Math.round(hrs / 2 * 60); const eta = start + half;
+      ret = (info.domicileDest && r.dest === info.domicileDest) ? eta : start + 2 * half;
+      items.push({ start, kind: 'manual', b: r, eta });
+    } else { const end = start + Math.round(hrs * 60); ret = end; items.push({ start, kind: 'adhoc', m: r, end }); }
   });
-  (j.manual || []).forEach(b => { const start = b.actualOutTime ? isoMin(b.actualOutTime) : toMin(b.dispatchTime); items.push({ start, kind: 'manual', b, eta: start + Math.round((Number(b.hrs) || 0) / 2 * 60) }); });
-  (j.adhoc || []).forEach(m => { const start = m.seqMins != null ? Number(m.seqMins) : (m.actualOutTime ? isoMin(m.actualOutTime) : toMin(m.dispatchTime)); items.push({ start, kind: 'adhoc', m, end: start + Math.round((Number(m.hrs) || 0) * 60) }); });
-  items.sort((x, y) => (x.kind === 'home') - (y.kind === 'home') || x.start - y.start);
   // Leave home: deadhead before arriving at the crossdock (domicile drivers).
   // Same as the app: drive-in time at the driver's home lane speed (falls back to the crossdock average).
   const laneSpeed = code => { const d = code && dests[code]; const own = d && parseFloat(d.avgSpeed); return (own > 0 ? own : 0) || avg || 45; };
