@@ -988,6 +988,8 @@ th.sortable:hover { background: var(--gray-100); }
 .trl-chip.set { background:#FFD100; color:#111827; border:1px solid #b45309; letter-spacing:.3px; font-variant-numeric:tabular-nums; }
 .trl-chip.empty { background:#fffbeb; color:#b45309; border:1px dashed #d97706; font-weight:700; }
 .trl-chip:hover { filter:brightness(.96); }
+.shore-trls { display:flex; flex-wrap:wrap; gap:4px; margin-top:4px; }
+.shore-trls .trl-chip { margin-left:0; }
 .trl-route { margin-left:5px; font-size:10px; font-weight:700; color:var(--gray-500); white-space:nowrap; vertical-align:1px; }
 .trl-input { width:110px; margin-left:6px; font-size:13px; font-weight:800; padding:2px 6px; border:2px solid #d97706; border-radius:5px; text-transform:uppercase; background:#fffbeb; vertical-align:middle; }
 .trl-input:focus { outline:none; box-shadow:0 0 0 3px rgba(217,119,6,.25); }
@@ -999,7 +1001,8 @@ th.sortable:hover { background: var(--gray-100); }
   .driver-card .run-phase { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; }
   .driver-card .run-phase > .rp-dest { flex-basis: 100%; }
   .driver-card .run-phase > .rp-times { order: 1; flex-basis: 100%; }
-  .driver-card .run-phase > .trl-chip, .driver-card .run-phase > .trl-route, .driver-card .run-phase > .trl-input { order: 2; margin-top: 6px; }
+  .driver-card .run-phase > .trl-chip, .driver-card .run-phase > .trl-route, .driver-card .run-phase > .trl-input, .driver-card .run-phase > .shore-trls { order: 2; margin-top: 6px; }
+  .driver-card .run-phase > .shore-trls { flex-basis: 100%; }
   .driver-card .run-phase > .trl-chip { margin-left: 0; padding: 3px 9px; }
   .driver-card .run-phase > .trl-input { margin-left: 0; }
 }
@@ -6549,18 +6552,18 @@ function renderDriverCards(result) {
           title="Drag to a driver card · Click to assign to an internal driver">
           <span class="drag-handle">⠿</span>
           <span class="run-label" style="background:var(--purple);">${a.dest}</span>
-          <span class="run-phase">${a.phase}${subLine}</span>
+          <span class="run-phase"><span class="rp-dest">${a.phase}</span>${trailerChip('load', loadIdx, a)}<span class="rp-times">${subLine}</span></span>
           <span class="run-hrs">${a.hrs.toFixed(2)}h</span>
           ${lockBtn}${outBtn}
         </div>`;
       }).join('');
     } else {
-      const byDest = {};
-      shoreLoads.forEach(a => { byDest[a.dest] = (byDest[a.dest]||0)+1; });
+      const byDest = {}, byDestLoads = {};
+      shoreLoads.forEach(a => { byDest[a.dest] = (byDest[a.dest]||0)+1; (byDestLoads[a.dest] = byDestLoads[a.dest] || []).push(a); });
       runRows = Object.entries(byDest).map(([code,cnt]) =>
         `<div class="run-row">
           <span class="run-label" style="background:var(--purple);width:auto;padding:2px 6px;">${code}</span>
-          <span class="run-phase">${dNames[code]||code} × ${cnt} load${cnt!==1?'s':''}</span>
+          <span class="run-phase"><span class="rp-dest">${dNames[code]||code} × ${cnt} load${cnt!==1?'s':''}</span><span class="shore-trls">${byDestLoads[code].map(a => trailerChip('load', result.assignments.indexOf(a), a)).join('')}</span></span>
           <span class="run-hrs">${(cnt * getHrsForDest(code)).toFixed(2)}h</span>
         </div>`).join('');
     }
@@ -7157,11 +7160,11 @@ function trailerChip(kind, key, ref) {
 // "12 of 41 runs need a trailer #" next to the Cards / Timeline switch
 function updateTrailerCount() {
   const el = document.getElementById('trl-missing'); if (!el) return;
-  const chips = [...document.querySelectorAll('#driver-cards-grid .driver-card:not(.is-shore) .trl-chip')];
+  const chips = [...document.querySelectorAll('#driver-cards-grid .driver-card .trl-chip')];
   const missing = chips.filter(c => c.classList.contains('empty')).length;
   el.style.display = chips.length ? '' : 'none';
   el.className = 'trl-missing ' + (missing ? 'some' : 'none');
-  el.textContent = missing ? `🚛 ${missing} of ${chips.length} runs need a trailer #` : `🚛 All ${chips.length} runs have a trailer #`;
+  el.textContent = missing ? `🚛 ${missing} of ${chips.length} loads need a trailer #` : `🚛 All ${chips.length} loads have a trailer #`;
 }
 function editTrailer(kind, key, el) {
   const ref = kind === 'load' ? (state.lastResult && state.lastResult.assignments[key])
@@ -9652,7 +9655,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-03T16:09:22Z';
+const APP_VERSION = '2026-12-03T18:52:36Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
