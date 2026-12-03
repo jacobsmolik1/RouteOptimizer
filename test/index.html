@@ -1947,7 +1947,7 @@ const db = (SUPABASE_URL !== 'YOUR_SUPABASE_URL')
 // a test crossdock (slug ending in "-test"); access changes are refused entirely. Reads are unaffected.
 if (db) {
   const _rpc = db.rpc.bind(db);
-  const TEST_WRITES = new Set(['save_dispatch_day','save_dc_config','create_dc','save_drivers_for_dc','commit_dispatch_day','create_driver_sheet_link']);
+  const TEST_WRITES = new Set(['save_dispatch_day','save_dc_config','create_dc','save_drivers_for_dc','commit_dispatch_day']);   // driver links are read-only keys, allowed everywhere
   const NEVER = new Set(['grant_dc_access','revoke_dc_access','owner_set_access','owner_set_name','owner_copy_access','owner_remove_all']);
   let _warned = false;
   db.rpc = (fn, args = {}) => {
@@ -9657,7 +9657,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-02T13:55:21Z';
+const APP_VERSION = '2026-12-03T15:49:02Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;
