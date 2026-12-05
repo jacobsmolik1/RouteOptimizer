@@ -1013,11 +1013,6 @@ th.sortable:hover { background: var(--gray-100); }
 }
 .bucket-chip-ro { cursor: default !important; }
 .bucket-chip-ro:hover { transform: none !important; box-shadow: none !important; }
-.turn-line { display:flex; align-items:center; gap:5px; margin:0 0 0 30px; padding:3px 9px; font-size:10.5px; font-weight:700; color:#92400e; background:#fffbeb; border-left:3px solid #f59e0b; }
-.turn-line span { font-weight:500; color:#b45309; }
-.card-onduty { font-size:11px; font-weight:800; color:#92400e; white-space:nowrap; }
-.card-onduty span { font-weight:500; color:#b45309; }
-@media print { .turn-line { background:none; border-left:2px solid #000; color:#000; } .turn-line span { color:#000; } .card-onduty, .card-onduty span { color:#000; } }
 </style>
 </head>
 <body>
@@ -1448,19 +1443,6 @@ th.sortable:hover { background: var(--gray-100); }
         </table>
       </div>
       <button class="btn btn-dark btn-sm mt-8" onclick="saveReceiverWindows()" style="margin-bottom:24px;">Save Windows</button>
-
-      <div class="divider"></div>
-      <div class="settings-section-title">Turn Time at the Dock</div>
-      <p style="font-size:11px;color:var(--gray-400);margin-bottom:10px;">Time between a truck getting back and leaving on its next load (unload, hook, paperwork). Learned for each lane from out stamps over the last 60 days and added between runs on driver cards. Pin a lane to use your own number. The default is used when this crossdock's stamps aren't reliable.</p>
-      <div id="turn-status" style="font-size:12px;margin-bottom:10px;"></div>
-      <div class="tbl-wrap" style="margin-bottom:12px;">
-        <table>
-          <thead><tr><th>Code</th><th>Destination</th><th title="Learned from out stamps">Learned</th><th>Using</th><th title="Leave blank to use the learned time">Pin (min)</th></tr></thead>
-          <tbody id="turn-tbody"></tbody>
-        </table>
-      </div>
-      <div class="field-group" style="max-width:320px;"><label>Default when stamps aren't reliable (min)</label><input type="number" class="plain" id="turn-default" min="0" max="240" placeholder="Blank = no turn time"></div>
-      <button class="btn btn-dark btn-sm mt-8" onclick="saveTurnTimes()" style="margin-bottom:24px;">Save Turn Times</button>
 
       <div class="divider"></div>
       <div class="settings-section-title">Operational Settings</div>
@@ -4829,7 +4811,6 @@ function stampPlanToday() {
 // matters for multi-user: because loadDayFromDB pulls (and stamps) today's row first, a
 // dispatcher who pulls a coworker's already-built current-day plan won't clear it.
 function autoRolloverDay() {
-  setTimeout(() => { try { refreshTurnTimes(); } catch (e) {} }, 0);   // learned turn times (refreshed daily)
   const rolled = _autoRolloverDay();
   let sched = false;
   try { sched = applySchedulesForToday(); } catch (e) { console.error('[schedule] apply failed:', e); }
@@ -6299,7 +6280,7 @@ function renderDriverCards(result) {
     const seqOf = (ref, fb) => { const t = timings.get(ref); return t ? t.seq : fb; };
     const leaveTxt = (ref, rt) => { const t = timings.get(ref); if (!t) return '';
       return `Leave ~${fmt12h(minutesToHHMM(t.start % 1440))}` + (rt && t.end > t.eta ? ` · back ~${fmt12h(minutesToHHMM(t.end % 1440))}` : ''); };
-    bktRuns.forEach(b => rowItems.push({ ref: b, sortMins: seqOf(b, effMins(b.actualOutTime, b.dispatchTime)), homeReturn: false, html:
+    bktRuns.forEach(b => rowItems.push({ sortMins: seqOf(b, effMins(b.actualOutTime, b.dispatchTime)), homeReturn: false, html:
       `<div class="run-row bucket-row">
         <span class="drag-handle" style="visibility:hidden;">⠿</span>
         <span class="run-label" style="background:var(--red);min-width:38px;font-size:8px;">MANUAL</span>
@@ -6309,7 +6290,7 @@ function renderDriverCards(result) {
         <button class="btn-remove-bkt no-print" onclick="event.stopPropagation();removeBucketAssignment('${b.id}')">✕</button>
       </div>` }));
 
-    adhRuns.forEach(m => rowItems.push({ ref: m, sortMins: seqOf(m, (m.seqMins != null ? m.seqMins : effMins(m.actualOutTime, m.dispatchTime))), homeReturn: false, html:
+    adhRuns.forEach(m => rowItems.push({ sortMins: seqOf(m, (m.seqMins != null ? m.seqMins : effMins(m.actualOutTime, m.dispatchTime))), homeReturn: false, html:
       `<div class="run-row adhoc-row">
         <span class="run-reorder">
           <button class="run-move" title="Move earlier" onclick="event.stopPropagation();moveAdhoc('${m.id}',-1)">▲</button>
@@ -6347,7 +6328,7 @@ function renderDriverCards(result) {
       const outBtn = `<button class="out-btn ${isStamped?'stamped':''}" onclick="event.stopPropagation();openOutModal(${loadIdx})" title="Set / edit the actual departure (Out) time — updates this ETA and the driver's later loads">${isStamped ? '✓ Out' : '⏱ Out'}</button>`;
       const locked = isLocked(r);
       const lockBtn = `<button class="out-btn${locked?' stamped':''}" onclick="event.stopPropagation();toggleLock(${loadIdx})" title="${locked ? (isStamped ? 'Locked (has an out-time) — stays put on Re-run' : 'Locked to this driver — stays put on Re-run. Click to unlock.') : 'Lock this load to this driver so Re-run keeps it put'}">${locked ? '🔒' : '🔓'}</button>`;
-      rowItems.push({ ref: r, sortMins: seqOf(r, startMins), homeReturn: !!r.homeReturn, html:
+      rowItems.push({ sortMins: seqOf(r, startMins), homeReturn: !!r.homeReturn, html:
         `<div class="run-row" draggable="true"
           onclick="openReassignModal(${loadIdx})"
           ondragstart="handleDragStart(event,${loadIdx})"
@@ -6371,16 +6352,7 @@ function renderDriverCards(result) {
     // do an ad-hoc or another load AFTER heading home). Array.sort is stable, so equal-time
     // items keep insertion order (manual/ad-hoc before same-time loads; loads keep moveRun order).
     rowItems.sort((a, b) => (a.homeReturn !== b.homeReturn) ? (a.homeReturn ? 1 : -1) : (a.sortMins - b.sortMins));
-    const _destName = c => ((state.destinations.find(x => x.code === c) || {}).name || c || '').split(',')[0];
-    const _turnLine = x => {
-      const t = x.ref && timings.get(x.ref); if (!t || !(t.turnBefore > 0)) return '';
-      const ti = turnInfo(t.turnBeforeDest), where = _destName(t.turnBeforeDest);
-      const why = ti.src === 'pinned' ? `set for ${where}` : ti.src === 'learned' ? `typical after ${where}` : ti.src === 'crossdock' ? 'typical here' : 'default';
-      const tip = ti.src === 'learned' ? `Learned from ${ti.n} turns after ${where} runs (out stamps, last 60 days)` : ti.src === 'pinned' ? 'Pinned in Settings → Turn time at the dock' : ti.src === 'crossdock' ? 'Not enough turns after this lane yet — using this crossdock\'s typical turn' : 'Crossdock default from Settings';
-      return `<div class="turn-line" title="${tip}">⏸ ~${t.turnBefore}m turn at dock <span>· ${why}</span></div>`;
-    };
-    const runsHTML = rowItems.map(x => _turnLine(x) + x.html).join('');
-    const _turnSum = rowItems.reduce((a, x) => { const t = x.ref && timings.get(x.ref); return a + (t && t.turnBefore > 0 ? t.turnBefore : 0); }, 0);
+    const runsHTML = rowItems.map(x => x.html).join('');
 
     const hasAnyRows = bktRuns.length || adhRuns.length || (result && autoRuns.length);
     const dropHint = (!hasAnyRows && totalLoads > 0)
@@ -6429,7 +6401,6 @@ function renderDriverCards(result) {
       ${wiPanel}
       <div class="driver-card-footer">
         <span class="card-total-hrs"${breakHrs?' title="Includes a 30-min DOT break"':''}>${totalHrs.toFixed(2)} hrs${breakHrs?'<span style="font-weight:400;color:var(--gray-400);font-size:9px;"> ·incl 30m break</span>':''}</span>
-        ${_turnSum ? `<span class="card-onduty" title="Drive time plus ${_turnSum} min of turn time at the dock. The DOT check still uses drive time.">On duty ~${(totalHrs + _turnSum / 60).toFixed(1)}h <span>· +${_turnSum}m turn</span></span>` : ''}
         ${deadheadNote || statusHTML}
         ${deadheadNote ? statusHTML : ''}
       </div>
@@ -6629,45 +6600,6 @@ function sortAssignments(col) {
 // manual / ad hoc items slot in where the planner put them (their time, or their ▲▼ position).
 // Each item leaves at its ready time or when the driver is back from the previous one, whichever is
 // later; a stamped out time anchors it. With no manual / ad hoc items this equals _baseRunTimings.
-// ── Turn time at the dock ─────────────────────────────────────────────────────────
-// Learned per lane from out stamps (no return times needed): for a driver's back-to-back stamped loads,
-// (next out − this out) − planned round trip = the extra time that cycle took. Server keeps the median per
-// lane over 60 days through yesterday, blends thin lanes toward the crossdock, and flags crossdocks whose
-// stamps don't line up. A planner can pin any lane; the default covers crossdocks without reliable data.
-function _turnKey() { return (DC_CONFIG && DC_CONFIG.storagePrefix || '') + 'turnTimes'; }
-function _turnData() {
-  if (state.turnTimes === undefined) { try { state.turnTimes = JSON.parse(localStorage.getItem(_turnKey()) || 'null'); } catch (e) { state.turnTimes = null; } }
-  return state.turnTimes;
-}
-async function refreshTurnTimes() {
-  if (typeof db === 'undefined' || !db || !DC_CONFIG || !DC_CONFIG.id) return;
-  try {
-    const { data, error } = await db.rpc('get_lane_turn_times', { p_dc_slug: DC_CONFIG.id });
-    if (error || !data || typeof data !== 'object') return;
-    const was = JSON.stringify(_turnData() || null);
-    state.turnTimes = data;
-    try { localStorage.setItem(_turnKey(), JSON.stringify(data)); } catch (e) {}
-    if (was !== JSON.stringify(data)) {
-      if (state.lastResult) renderAllDriverCards();
-      if (document.getElementById('settings-modal')?.classList.contains('open')) renderTurnTimes();
-    }
-  } catch (e) {}
-}
-// Where a lane's turn time comes from: pinned / learned for the lane / crossdock typical / default / none
-function turnInfo(dest) {
-  const pins = (state.settings && state.settings.turnPins) || {};
-  if (pins[dest] != null && pins[dest] !== '') return { mins: Math.max(0, Math.round(+pins[dest])), src: 'pinned' };
-  const tt = _turnData();
-  if (tt && tt.reliable) {
-    const l = tt.lanes && tt.lanes[dest];
-    if (l && l.mins != null) return { mins: l.mins, src: 'learned', n: l.n };
-    if (tt.dcMedian != null) return { mins: tt.dcMedian, src: 'crossdock' };
-  }
-  const def = +((state.settings && state.settings.turnDefaultMins) || 0);
-  return def > 0 ? { mins: Math.round(def), src: 'default' } : { mins: 0, src: 'none' };
-}
-function turnMinsFor(dest) { return turnInfo(dest).mins; }
-
 function computeRunTimings(result) {
   const base = result ? _baseRunTimings(result) : new Map();
   const map = new Map(), days = {};
@@ -6692,13 +6624,11 @@ function computeRunTimings(result) {
     while (i < extras.length) order.push(extras[i++]);
     const drv = state.drivers.find(d => d.name === name);
     let ret = drv && drv.arrivalTime ? toMinutes(drv.arrivalTime) : null;
-    let turnPending = 0, turnDest = null;   // dock time owed from the previous round trip
     order.forEach((it, seq) => {
       const r = it.ref;
       const ready = toMinutes(r.dispatchTime || '00:00');
       const actual = r.actualOutTime != null ? isoToMins(r.actualOutTime) : null;
-      const start = actual != null ? actual : (ret !== null ? Math.max(ready, ret + turnPending) : ready);
-      const turnBefore = seq > 0 ? turnPending : 0, turnBeforeDest = seq > 0 ? turnDest : null;
+      const start = actual != null ? actual : (ret !== null ? Math.max(ready, ret) : ready);
       let eta, end;
       if (it.kind === 'load') { eta = start + Math.round((r.hrs / 2) * 60); end = start + Math.round(r.hrs * 60); }
       else if (it.kind === 'manual') {
@@ -6706,10 +6636,7 @@ function computeRunTimings(result) {
         end = (drv && drv.domicileDest && r.dest === drv.domicileDest) ? eta : start + 2 * half;   // a manual load to home ends the day there
       } else { end = start + Math.round(r.hrs * 60); eta = r.type === 'bobtail-ow' ? end : start + Math.round((r.hrs / 2) * 60); }
       ret = end;
-      // a loaded round trip back to the dock owes that lane's turn time; ad hoc moves and runs home don't
-      const endsHome = it.kind === 'load' ? !!r.homeReturn : (it.kind === 'manual' ? end === eta : true);
-      turnPending = endsHome ? 0 : turnMinsFor(r.dest); turnDest = endsHome ? null : r.dest;
-      map.set(r, { start, eta, end, actual: actual != null, seq, key: it.key, kind: it.kind, turnBefore, turnBeforeDest });
+      map.set(r, { start, eta, end, actual: actual != null, seq, key: it.key, kind: it.kind });
     });
   });
   return map;
@@ -8316,39 +8243,7 @@ function renderPhaseMgmtList() {
   }).join('');
 }
 
-function renderTurnTimes() {
-  const body = document.getElementById('turn-tbody'); if (!body) return;
-  const tt = _turnData(), pins = state.settings.turnPins || {};
-  const st = document.getElementById('turn-status');
-  if (st) st.innerHTML = !tt ? '<span style="color:var(--gray-500);">Loading learned turn times…</span>'
-    : tt.reliable ? `✓ Learned from <b>${tt.pairs}</b> back-to-back loads (last ${tt.windowDays} days). Typical turn here: <b>${tt.dcMedian} min</b>.`
-    : tt.pairs ? `<span style="color:var(--amber);font-weight:700;">⚠ Out stamps here don't line up</span> — ${tt.badPairs} of ${tt.pairs} back-to-back loads show a truck leaving before it could be back, so learned times aren't used. Set a default or pin lanes.`
-    : '<span style="color:var(--gray-500);">No back-to-back out stamps here yet. Set a default or pin lanes.</span>';
-  body.innerHTML = state.destinations.map((d, idx) => {
-    const l = tt && tt.lanes && tt.lanes[d.code], ti = turnInfo(d.code);
-    const learned = l ? `${l.mins} min <span style="color:var(--gray-400);font-size:10px;">· ${l.n} turns</span>` : '<span style="color:var(--gray-400);">—</span>';
-    const using = ti.mins ? `<b>${ti.mins} min</b> <span style="color:var(--gray-400);font-size:10px;">${ti.src === 'learned' ? '' : '· ' + ({ pinned: 'pinned', crossdock: 'crossdock typical', default: 'default' })[ti.src]}</span>` : '<span style="color:var(--gray-400);">none</span>';
-    const pin = pins[d.code] != null ? pins[d.code] : '';
-    return `<tr><td><span class="tag ${DEST_TAGS[d.code]||''}">${d.code}</span></td><td>${d.name.split(',')[0]}</td><td>${learned}${tt && !tt.reliable && l ? ' <span style="color:var(--amber);font-size:10px;">(not used)</span>' : ''}</td><td>${using}</td>
-      <td><input type="number" class="plain" id="turn-pin-${idx}" min="0" max="240" value="${pin}" placeholder="auto" style="width:72px;font-size:12px;"></td></tr>`;
-  }).join('');
-  const def = document.getElementById('turn-default'); if (def) def.value = state.settings.turnDefaultMins > 0 ? state.settings.turnDefaultMins : '';
-}
-function saveTurnTimes() {
-  const pins = {};
-  state.destinations.forEach((d, idx) => {
-    const v = (document.getElementById(`turn-pin-${idx}`) || {}).value;
-    if (v !== undefined && v !== '' && !isNaN(+v)) pins[d.code] = Math.max(0, Math.min(240, Math.round(+v)));
-  });
-  state.settings.turnPins = pins;
-  const dv = (document.getElementById('turn-default') || {}).value;
-  state.settings.turnDefaultMins = dv !== undefined && dv !== '' && !isNaN(+dv) ? Math.max(0, Math.min(240, Math.round(+dv))) : 0;
-  saveSettings_();
-  renderTurnTimes(); renderAllDriverCards();
-  alert('✅ Turn times saved!');
-}
 function renderReceiverWindows() {
-  try { renderTurnTimes(); refreshTurnTimes(); } catch (e) {}
   const wins = state.settings.receiverWindows || {};
   document.getElementById('recv-window-tbody').innerHTML = state.destinations.map((d, idx) => {
     const w = wins[d.code] || {};
@@ -9733,7 +9628,7 @@ const autoRefresh = (() => {
   return { arm, blockers, tick };
 })();
 
-const APP_VERSION = '2026-12-05T00:28:39Z';
+const APP_VERSION = '2026-12-05T01:09:39Z';
 (function appUpdateCheck() {
   if (location.protocol === 'file:' || /^__/.test(APP_VERSION)) return;
   let lastCheck = 0, snoozeUntil = 0, latest = null;

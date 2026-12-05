@@ -111,34 +111,22 @@ function render(j) {
   const order = []; let xi = 0;
   loads.forEach(a => { while (xi < extras.length && (a.homeReturn || extras[xi].key <= baseStart.get(a))) order.push(extras[xi++]); order.push({ kind: 'load', a }); });
   while (xi < extras.length) order.push(extras[xi++]);
-  // Turn time at the dock after each round trip (same rule as the planner's screen): pinned, learned for
-  // the lane, the crossdock's typical turn, or the crossdock default.
-  const tt = j.turnTimes || null, pins = (j.settings && j.settings.turnPins) || {}, turnDef = +((j.settings && j.settings.turnDefaultMins) || 0);
-  const turnMins = dest => {
-    if (pins[dest] != null && pins[dest] !== '') return Math.max(0, Math.round(+pins[dest]));
-    if (tt && tt.reliable) { const l = tt.lanes && tt.lanes[dest]; if (l && l.mins != null) return l.mins; if (tt.dcMedian != null) return tt.dcMedian; }
-    return turnDef > 0 ? Math.round(turnDef) : 0;
-  };
   ret = info.arrivalTime ? toMin(info.arrivalTime) : null;
-  let turnPending = 0;
   const items = [];
   order.forEach(it => {
     const r = it.a || it.b || it.m;
     const out = r.actualOutTime ? isoMin(r.actualOutTime) : null;
-    const start = out != null ? out : (ret != null ? Math.max(toMin(r.dispatchTime), ret + turnPending) : toMin(r.dispatchTime));
+    const start = out != null ? out : (ret != null ? Math.max(toMin(r.dispatchTime), ret) : toMin(r.dispatchTime));
     const hrs = Number(r.hrs) || 0;
     if (it.kind === 'load') {
       const a = r, eta = start + Math.round(hrs / 2 * 60); ret = start + Math.round(hrs * 60);
       const w = wins[a.dest], late = !!(w && w.close && eta > toMin(w.close));
       items.push({ start, kind: a.homeReturn ? 'home' : 'run', a, eta, back: ret, w, late, out });
-      turnPending = a.homeReturn ? 0 : turnMins(a.dest);
     } else if (it.kind === 'manual') {
       const half = Math.round(hrs / 2 * 60); const eta = start + half;
-      const homeM = !!(info.domicileDest && r.dest === info.domicileDest);
-      ret = homeM ? eta : start + 2 * half;
+      ret = (info.domicileDest && r.dest === info.domicileDest) ? eta : start + 2 * half;
       items.push({ start, kind: 'manual', b: r, eta });
-      turnPending = homeM ? 0 : turnMins(r.dest);
-    } else { const end = start + Math.round(hrs * 60); ret = end; items.push({ start, kind: 'adhoc', m: r, end }); turnPending = 0; }
+    } else { const end = start + Math.round(hrs * 60); ret = end; items.push({ start, kind: 'adhoc', m: r, end }); }
   });
   // Leave home: deadhead before arriving at the crossdock (domicile drivers).
   // Same as the app: drive-in time at the driver's home lane speed (falls back to the crossdock average).
